@@ -54,8 +54,8 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Product | Create, Delete, Get, Get Many, Update |
 | Product Module | Create, Delete, Get, Get Many, Update |
 | License Template | Create, Delete, Get, Get Many, Update |
-| Licensee (your customer) | Create, Delete, Get, Get Many, Transfer Licenses, Update, Validate |
-| License | Create, Delete, Get, Get Many, Update |
+| Licensee (your customer) | Activate, Create, Deactivate, Delete, Get, Get Many, Transfer Licenses, Update, Validate |
+| License | Activate, Create, Deactivate, Delete, Get, Get Many, Update |
 | Bundle | Create, Delete, Get, Get Many, Obtain, Update |
 | Token (shop, API key, action) | Create, Delete, Get, Get Many |
 | Transaction | Create, Get, Get Many, Update |
@@ -64,6 +64,19 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Utility | Get Countries, Get License Types, Get Licensing Models |
 
 **NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. Your n8n must be reachable from the internet over HTTPS.
+
+## Common tasks
+
+| To | Use | Set |
+|---|---|---|
+| check access | Licensee > Validate | licensee number |
+| sell a license after a payment | License > Create | licensee and license template |
+| let a customer buy or renew | Token > Create | **Token Type** `Shop` and licensee number, then send them the returned `shopURL` |
+| block a customer | Licensee > Deactivate | licensee number |
+| revoke one license or feature | License > Deactivate | license number |
+| give access back | Licensee or License > Activate | the same number |
+
+A change takes effect the next time the customer validates. An application that caches the result keeps it until its `ttl`.
 
 ## Working with fields
 
@@ -91,7 +104,12 @@ Import a file with **Workflows > Import from File**, select your credential and 
 |---|---|
 | [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee and a license after a payment |
 | [Expiry reminder](examples/expiry-reminder.json) | validates all licensees every day; add your own message step |
+| [Refund blocks customer](examples/refund-blocks-customer.json) | deactivates the licensee when a payment is refunded |
 | [Webhook to CRM](examples/webhook-to-crm.json) | looks up the licensee behind a NetLicensing event; add your CRM node |
+
+## Compatibility
+
+Built with n8n's community node API version 1. Developed against Node.js 22 and newer.
 
 ## Documentation
 
@@ -100,6 +118,7 @@ Import a file with **Workflows > Import from File**, select your credential and 
 | [Licensing models](https://netlicensing.io/wiki/licensing-models) | Try & Buy, Subscription, Floating, Node-Locked and more |
 | [Security](https://netlicensing.io/wiki/security) | API keys and roles |
 | [REST API](https://netlicensing.io/wiki/restful-api) | every operation and field |
+| [Changelog](CHANGELOG.md) | what changed in each version |
 | [Contributing](CONTRIBUTING.md) | building, testing and releasing this node |
 
 Found a bug or missing something? [Open an issue](https://github.com/Labs64/n8n-nodes-netlicensing/issues). Pull requests are welcome.

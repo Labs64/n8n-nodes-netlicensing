@@ -68,6 +68,15 @@ describe('NetLicensing node', () => {
 	});
 });
 
+describe('operation list', () => {
+	it('describes every operation', () => {
+		const lists = new NetLicensing().description.properties.filter((p) => p.name === 'operation');
+		for (const option of lists.flatMap((p) => p.options ?? [])) {
+			expect(option).toHaveProperty('description', expect.any(String));
+		}
+	});
+});
+
 describe('example workflows', () => {
 	const types: Record<string, string[]> = {
 		'@labs64/n8n-nodes-netlicensing.netLicensing': new NetLicensing().description.properties.map(

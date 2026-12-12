@@ -29,6 +29,19 @@ describe('request format', () => {
 		expect(send.mock.calls[0][0].params).toEqual({ [param]: 'P1' });
 	});
 
+	it.each([
+		['license', 'activate', 'true'],
+		['licensee', 'deactivate', 'false'],
+	])('%s %s changes only the active flag', async (resource, operation, active) => {
+		const send = server();
+		await executeOperation(send, resource, operation, { number: 'N' });
+		expect(send).toHaveBeenCalledWith({
+			method: 'POST',
+			path: `${resource}/N`,
+			params: { active },
+		});
+	});
+
 	it('posts an update to the escaped entity path', async () => {
 		const send = server();
 		await executeOperation(send, 'productModule', 'update', {
@@ -97,9 +110,9 @@ describe('request format', () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	it('covers 11 resources and 52 operations', () => {
+	it('covers 11 resources and 56 operations', () => {
 		expect(Object.keys(OPERATIONS)).toHaveLength(11);
-		expect(Object.values(OPERATIONS).flat()).toHaveLength(52);
+		expect(Object.values(OPERATIONS).flat()).toHaveLength(56);
 	});
 });
 

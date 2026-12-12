@@ -38,7 +38,9 @@ const RESOURCE_LABELS: Record<string, string> = {
 };
 
 const OPERATION_LABELS: Record<string, string> = {
+	activate: 'Activate',
 	create: 'Create',
+	deactivate: 'Deactivate',
 	delete: 'Delete',
 	get: 'Get',
 	list: 'Get Many',
@@ -67,6 +69,32 @@ function actionLabel(resource: string, operation: string): string {
 	return `${OPERATION_LABELS[operation]} ${object}`;
 }
 
+/** Shown under each operation, and read by AI agents picking one. */
+function describeOperation(resource: string, operation: string): string {
+	const object = singular(resource);
+	const special: Record<string, string> = {
+		'license:activate': 'Count a deactivated license in validation again',
+		'license:deactivate': 'Revoke a license without deleting it',
+		'licensee:activate': 'Unblock a customer',
+		'licensee:deactivate': 'Block a customer: no validation and no new licenses',
+		'licensee:validate': 'Check what a customer is allowed to use',
+		'licensee:transfer': 'Move the licenses of another licensee to this one',
+		'bundle:obtain': 'Create the licenses of a bundle for a licensee',
+		'token:create': 'Create a shop link, an API key or another token',
+	};
+	const generic: Record<string, string> = {
+		create: `Create a new ${object}`,
+		delete: `Delete a ${object} permanently`,
+		get: `Get one ${object} by its number`,
+		list: `List ${object}s, with optional filters`,
+		update: `Change fields of a ${object}`,
+		listCountries: 'List countries with their VAT rates',
+		listLicenseTypes: 'List the license types NetLicensing supports',
+		listLicensingModels: 'List the licensing models NetLicensing supports',
+	};
+	return special[`${resource}:${operation}`] ?? generic[operation];
+}
+
 const resourceOptions: INodePropertyOptions[] = Object.keys(OPERATIONS)
 	.map((resource) => ({ name: RESOURCE_LABELS[resource] ?? resource, value: resource }))
 	.sort((a, b) => a.name.localeCompare(b.name));
@@ -86,6 +114,7 @@ const operationProperties: INodeProperties[] = Object.entries(OPERATIONS).map(
 				name: OPERATION_LABELS[operation],
 				value: operation,
 				action: actionLabel(resource, operation),
+				description: describeOperation(resource, operation),
 			}))
 			.sort((a, b) => a.name.localeCompare(b.name)),
 		default: defaultOperation(operations),
@@ -106,7 +135,16 @@ const numberProperties: INodeProperties[] = Object.keys(OPERATIONS)
 			displayOptions: {
 				show: {
 					resource: [resource],
-					operation: ['get', 'update', 'delete', 'validate', 'transfer', 'obtain'],
+					operation: [
+						'activate',
+						'deactivate',
+						'delete',
+						'get',
+						'obtain',
+						'transfer',
+						'update',
+						'validate',
+					],
 				},
 			},
 		};

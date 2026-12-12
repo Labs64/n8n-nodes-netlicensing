@@ -48,7 +48,8 @@ repository proves behaviour against the real NetLicensing service.
 2. Add it to `OPERATIONS` and `executeOperation` in `api.ts`.
 3. Add its fields in `fields.ts` or the node file, and its label in
    `OPERATION_LABELS`.
-4. Add a test, then update the operations table in `README.md`.
+4. Add a test, then update the operations table in `README.md` and
+   `CHANGELOG.md`.
 
 ## Known traps
 
