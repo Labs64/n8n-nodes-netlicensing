@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { redactSecret, toParams } from '../nodes/NetLicensing/api';
+import { NetLicensingApi } from '../credentials/NetLicensingApi.credentials';
 import { createSend } from '../nodes/NetLicensing/transport';
 
 async function setup(statuses: number[], credentials: object = {}) {
@@ -54,5 +55,46 @@ describe('safety', () => {
 
 	it('sends an object value as JSON', () => {
 		expect(toParams({ meta: { a: 1 } })).toEqual({ meta: '{"a":1}' });
+	});
+});
+
+describe('one-time requests', () => {
+	const confirm = { method: 'GET', path: 'x', params: {}, once: true } as const;
+
+	it.each([
+		[503, 1],
+		[429, 2],
+	])('after HTTP %i sends %i request(s)', async (status, calls) => {
+		const { send, request } = await setup([status]);
+		await send(confirm);
+		expect(request).toHaveBeenCalledTimes(calls);
+	});
+
+	it('is not repeated after a network failure', async () => {
+		const { send, request } = await setup([]);
+		request.mockRejectedValue({ message: 'socket hang up' });
+		await expect(send(confirm)).rejects.toThrow();
+		expect(request).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('Base URL with surrounding spaces', () => {
+	it('is still refused when it uses http', async () => {
+		await expect(setup([], { baseUrl: '  http://agent:8080 ' })).rejects.toThrow('unencrypted');
+	});
+
+	it('is trimmed before the request', async () => {
+		const { send, request } = await setup([], { baseUrl: ' https://api.example/ ' });
+		await send({ method: 'GET', path: 'product', params: {} });
+		expect(request.mock.calls[0]).toMatchObject([
+			'netLicensingApi',
+			{ url: 'https://api.example/product' },
+		]);
+	});
+
+	it('is trimmed in both branches of the credential test', () => {
+		const { baseURL } = new NetLicensingApi().test.request;
+		expect(baseURL!.match(/\$credentials\.baseUrl\.trim\(\)/g)).toHaveLength(2);
+		expect(baseURL).not.toMatch(/\$credentials\.baseUrl(?!\.trim\(\))/);
 	});
 });

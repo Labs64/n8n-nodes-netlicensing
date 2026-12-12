@@ -317,7 +317,12 @@ const FIELDS: Record<string, ResourceFields> = {
 		update: [active, text('Endpoint', 'endpoint'), events, name, payload, protocol],
 	},
 	paymentMethod: {
-		update: [active, text('PayPal Subject', 'paypal.subject')],
+		update: [
+			active,
+			text('PayPal Subject', 'paypalSubject'),
+			// Workflow JSON written for 0.2.0 may carry the old name; the editor never could.
+			{ displayName: 'PayPal Subject (0.2)', name: 'paypal.subject', type: 'hidden', default: '' },
+		],
 	},
 };
 

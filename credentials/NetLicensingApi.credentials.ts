@@ -53,7 +53,7 @@ export class NetLicensingApi implements ICredentialType {
 		request: {
 			// Never test over plain http unless the user allowed it.
 			baseURL:
-				'={{ $credentials.allowHttp ? $credentials.baseUrl : $credentials.baseUrl.replace(/^http:/i, "https:") }}',
+				'={{ $credentials.allowHttp ? $credentials.baseUrl.trim() : $credentials.baseUrl.trim().replace(/^http:/i, "https:") }}',
 			// Every key role may list products, so validation-only keys pass too.
 			url: '/product',
 			qs: { filter: 'page=0;items=1' },
