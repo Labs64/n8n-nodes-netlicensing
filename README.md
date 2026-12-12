@@ -161,6 +161,10 @@ your credential and replace placeholder numbers:
   for other clients. No raw HTTP bypass is used for them
 - Token update, transaction delete and payment method create/delete do
   not exist in the library and are therefore absent
+- The trigger registers its webhook with a random secret in the URL and
+  rejects requests without it. It is unverified that NetLicensing keeps
+  the query string. Serve n8n over HTTPS so the secret is not sent in
+  clear text
 - Webhook payload format is unverified against a live account. The
   trigger passes the body through unchanged and filters by event only
   when the payload carries an `event`, `eventType` or `type` field.

@@ -1,5 +1,7 @@
+import { randomBytes, timingSafeEqual } from 'crypto';
 import {
 	NodeConnectionTypes,
+	type IDataObject,
 	type IHookFunctions,
 	type INodeType,
 	type INodeTypeDescription,
@@ -16,13 +18,19 @@ async function clientFromCredentials(hook: IHookFunctions) {
 	});
 }
 
+function secretMatches(received: unknown, expected: unknown): boolean {
+	if (typeof received !== 'string' || typeof expected !== 'string' || !expected) return false;
+	const a = Buffer.from(received);
+	const b = Buffer.from(expected);
+	return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
  * Receives NetLicensing webhook notifications.
  *
- * Configure a Notification in NetLicensing (protocol WEBHOOK) pointing at
- * this node's webhook URL, or create one with the NetLicensing node:
- * Notification > Create with {"protocol":"WEBHOOK","endpoint":"<url>",
- * "events":["LICENSE_CREATED"]}.
+ * On activation the node registers a Notification with a random secret in
+ * the endpoint URL; requests without that secret are rejected. A
+ * Notification created by hand therefore does not work with this node.
  *
  * Event names are the NotificationEvent values of netlicensing-client
  * 2.0.7. The exact webhook payload format is not verified against a live
@@ -73,21 +81,33 @@ export class NetLicensingTrigger implements INodeType {
 		default: {
 			async checkExists(this: IHookFunctions): Promise<boolean> {
 				const staticData = this.getWorkflowStaticData('node');
-				return Boolean(staticData.notificationNumber);
+				return Boolean(staticData.notificationNumber && staticData.secret);
 			},
 			async create(this: IHookFunctions): Promise<boolean> {
 				const client = await clientFromCredentials(this);
 				const events = this.getNodeParameter('events', []) as string[];
+				const staticData = this.getWorkflowStaticData('node');
+				// A registration without a secret would be rejected on every call.
+				if (staticData.notificationNumber) {
+					await executeOperation(client, 'notification', 'delete', {
+						number: staticData.notificationNumber as string,
+					});
+					delete staticData.notificationNumber;
+				}
+				const secret = randomBytes(32).toString('hex');
+				const endpoint = new URL(this.getNodeWebhookUrl('default') as string);
+				endpoint.searchParams.set('secret', secret);
 				const result = (await executeOperation(client, 'notification', 'create', {
 					properties: {
 						name: `n8n ${this.getWorkflow().id ?? 'workflow'}`,
 						protocol: 'WEBHOOK',
 						events,
-						endpoint: this.getNodeWebhookUrl('default'),
+						endpoint: endpoint.toString(),
 					},
 				})) as { number?: string };
 				if (result.number) {
-					this.getWorkflowStaticData('node').notificationNumber = result.number;
+					staticData.notificationNumber = result.number;
+					staticData.secret = secret;
 				}
 				return true;
 			},
@@ -98,15 +118,20 @@ export class NetLicensingTrigger implements INodeType {
 				const client = await clientFromCredentials(this);
 				await executeOperation(client, 'notification', 'delete', { number });
 				delete staticData.notificationNumber;
+				delete staticData.secret;
 				return true;
 			},
 		},
 	};
 
 	async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {
+		const { secret, ...query } = this.getQueryData() as Record<string, unknown>;
+		if (!secretMatches(secret, this.getWorkflowStaticData('node').secret)) {
+			this.getResponseObject().status(401).send('Unauthorized');
+			return { noWebhookResponse: true };
+		}
 		const body = this.getBodyData() as Record<string, unknown>;
 		const headers = this.getHeaderData();
-		const query = this.getQueryData();
 		const wanted = this.getNodeParameter('events', []) as string[];
 		const eventValue =
 			(body.event as string) ||
@@ -124,7 +149,7 @@ export class NetLicensingTrigger implements INodeType {
 							event: eventValue ?? null,
 							body,
 							headers,
-							query,
+							query: query as IDataObject,
 							receivedAt: new Date().toISOString(),
 						},
 					},
