@@ -3,10 +3,11 @@
     "name": "Labs64 GmbH",
     "email": "info@netlicensing.io"
   },
-  "description": "n8n community node for Labs64 NetLicensing: validate licenses and manage products, licensees and licenses",
+  "description": "n8n community node for the Labs64 NetLicensing RESTful API: validate licenses and manage products, licensees and licenses",
   "devDependencies": {
     "@n8n/node-cli": "^1.6.0",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "n8n-workflow": "^3.5.3",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
@@ -18,23 +19,27 @@
     "dist",
     "examples",
     "README.md",
-    "LICENSE",
-    "CHANGELOG.md"
+    "LICENSE"
   ],
-  "homepage": "https://github.com/Labs64/n8n-nodes-netlicensing#readme",
+  "homepage": "https://netlicensing.io",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
-    "netlicensing",
     "labs64",
+    "netlicensing",
     "licensing",
+    "licensing-as-a-service",
+    "license",
     "license-management",
     "license-validation",
+    "software-license",
     "software-licensing",
     "subscription",
     "floating-licenses",
     "node-locked",
-    "pay-per-use"
+    "pay-per-use",
+    "restful-api",
+    "api"
   ],
   "license": "MIT",
   "n8n": {
@@ -58,12 +63,15 @@
   },
   "scripts": {
     "build": "n8n-node build",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "check": "npm run lint:typecheck && npm run test:coverage && npm run build",
+    "demo": "vitest run -c vitest.demo.config.mjs",
     "dev": "n8n-node dev",
     "lint": "n8n-node lint",
     "lint:fix": "n8n-node lint --fix",
+    "lint:typecheck": "npm run lint && npm run typecheck",
     "scan": "npx -y @n8n/scan-community-package@1.6.1 ./",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "version": "0.1.0",

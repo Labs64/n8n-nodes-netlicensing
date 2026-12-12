@@ -7,12 +7,14 @@ verification.
 ## Verify every change
 
 ```sh
-npm run check   # typecheck, lint, tests, build
+npm run check   # lint, typecheck, tests with coverage, build
 npm run scan    # n8n's verification scanner; needs network
 ```
 
-Report a change as done only after both pass. Tests use fakes; nothing in this
-repository proves behaviour against the real NetLicensing service.
+Report a change as done only after both pass. Unit tests use fakes;
+`npm run demo` runs the nodes against the public demo account.
+
+Skills with more detail are in `.claude/skills/`.
 
 ## Map
 
@@ -48,8 +50,7 @@ repository proves behaviour against the real NetLicensing service.
 2. Add it to `OPERATIONS` and `executeOperation` in `api.ts`.
 3. Add its fields in `fields.ts` or the node file, and its label in
    `OPERATION_LABELS`.
-4. Add a test, then update the operations table in `README.md` and
-   `CHANGELOG.md`.
+4. Add a test, then update the operations table in `README.md`.
 
 ## Known traps
 
@@ -59,7 +60,7 @@ repository proves behaviour against the real NetLicensing service.
 
 ## Ask a human first
 
-- Publishing to npm, pushing a `v*` tag, or changing `publish.yml`.
+- Running the release workflow or changing it.
 - Calls against a real NetLicensing account that create, change or delete
   data. Use a dedicated test account only.
 - Never commit API keys.

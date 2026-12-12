@@ -1,0 +1,199 @@
+/**
+ * Runs the nodes against the public NetLicensing demo account (demo/demo).
+ * Creates entities numbered N8N-DEMO-* and deletes them again. `npm run demo`.
+ */
+import { afterAll, describe, expect, it } from 'vitest';
+import { NetLicensing } from '../nodes/NetLicensing/NetLicensing.node';
+import { NetLicensingTrigger } from '../nodes/NetLicensingTrigger/NetLicensingTrigger.node';
+
+const BASE_URL = 'https://go.netlicensing.io/core/v2/rest';
+const run = Math.random().toString(36).slice(2, 8).toUpperCase();
+const id = (kind: string) => `N8N-DEMO-${kind}-${run}`;
+
+interface Options {
+	method: string;
+	url: string;
+	headers: Record<string, string>;
+	body?: string;
+	qs?: Record<string, string>;
+}
+
+/** Stands in for n8n's HTTP helper. */
+async function httpRequestWithAuthentication(_credential: string, options: Options) {
+	const query = options.qs ? `?${new URLSearchParams(options.qs)}` : '';
+	const response = await fetch(options.url + query, {
+		method: options.method,
+		body: options.body,
+		headers: { ...options.headers, Authorization: `Basic ${btoa('demo:demo')}` },
+	});
+	const text = await response.text();
+	return { statusCode: response.status, body: text ? JSON.parse(text) : undefined };
+}
+
+const context = {
+	getCredentials: async () => ({ baseUrl: BASE_URL, apiKey: 'unused' }),
+	helpers: { httpRequestWithAuthentication },
+};
+
+type Json = Record<string, unknown>;
+
+async function node(params: Record<string, unknown>): Promise<Json[]> {
+	const [output] = await new NetLicensing().execute.call({
+		...context,
+		getInputData: () => [{ json: {} }],
+		getNodeParameter: (name: string, _i: number, fallback?: unknown) =>
+			name in params ? params[name] : fallback,
+		continueOnFail: () => false,
+		getNode: () => ({ name: 'NetLicensing' }),
+	} as never);
+	return output.map((item) => item.json as Json);
+}
+
+const valid = async () => {
+	const [result] = await node({ resource: 'licensee', operation: 'validate', number: id('C') });
+	const validations = result.validations as Record<string, { valid?: boolean }>;
+	return validations[id('M')]?.valid;
+};
+
+const toggle = (resource: string, operation: string, number: string) =>
+	node({ resource, operation, number });
+
+describe('demo account', () => {
+	const webhookData: Json = {};
+	const trigger = new NetLicensingTrigger();
+	const hook = {
+		...context,
+		getNodeParameter: () => ['LICENSE_CREATED'],
+		getNodeWebhookUrl: () => 'https://example.invalid/webhook/n8n-demo',
+		getWorkflow: () => ({ id: id('WF') }),
+		getWorkflowStaticData: () => webhookData,
+	} as never;
+	let tokenNumber: string | undefined;
+
+	afterAll(async () => {
+		const failures: unknown[] = [];
+		const cleanUp = async (action: () => Promise<unknown>) =>
+			await action().catch((error) => failures.push(error));
+		await cleanUp(() => trigger.webhookMethods.default.delete.call(hook));
+		if (tokenNumber) {
+			await cleanUp(() => node({ resource: 'token', operation: 'delete', number: tokenNumber }));
+		}
+		await cleanUp(() =>
+			node({
+				resource: 'product',
+				operation: 'delete',
+				number: id('P'),
+				deleteOptions: { forceCascade: true },
+			}),
+		);
+		expect(failures).toEqual([]);
+	});
+
+	it('creates a product, module, template, licensee and license', async () => {
+		await node({
+			resource: 'product',
+			operation: 'create',
+			name: id('P'),
+			version: '1.0',
+			additionalFields: { number: id('P') },
+		});
+		await node({
+			resource: 'productModule',
+			operation: 'create',
+			parentNumber: id('P'),
+			name: id('M'),
+			licensingModel: 'Subscription',
+			additionalFields: { number: id('M') },
+		});
+		await node({
+			resource: 'licenseTemplate',
+			operation: 'create',
+			parentNumber: id('M'),
+			name: id('T'),
+			licenseType: 'TIMEVOLUME',
+			additionalFields: {
+				number: id('T'),
+				timeVolume: 30,
+				timeVolumePeriod: 'DAY',
+				price: 10,
+				currency: 'EUR',
+			},
+		});
+		await node({
+			resource: 'licensee',
+			operation: 'create',
+			parentNumber: id('P'),
+			additionalFields: { number: id('C') },
+		});
+		const [license] = await node({
+			resource: 'license',
+			operation: 'create',
+			parentNumber: id('C'),
+			licenseTemplateNumber: id('T'),
+			additionalFields: { number: id('L'), startDate: 'now' },
+		});
+		expect(license.number).toBe(id('L'));
+	});
+
+	it('validates, and follows Deactivate and Activate', async () => {
+		expect(await valid()).toBe(true);
+		await toggle('license', 'deactivate', id('L'));
+		expect(await valid()).toBe(false);
+		await toggle('license', 'activate', id('L'));
+		expect(await valid()).toBe(true);
+		await toggle('licensee', 'deactivate', id('C'));
+		expect(await valid().catch(() => false)).not.toBe(true);
+		await toggle('licensee', 'activate', id('C'));
+	});
+
+	it('limits Get Many to the chosen parent', async () => {
+		const numbers = async (resource: string, filters: Json) =>
+			(await node({ resource, operation: 'list', filters, returnAll: true })).map((e) => e.number);
+		expect(await numbers('licensee', { productNumber: id('P') })).toEqual([id('C')]);
+		expect(await numbers('productModule', { productNumber: id('P') })).toEqual([id('M')]);
+		expect(await numbers('licenseTemplate', { productModuleNumber: id('M') })).toEqual([id('T')]);
+		expect(await numbers('license', { licenseeNumber: id('C') })).toEqual([id('L')]);
+		const transactions = await node({
+			resource: 'transaction',
+			operation: 'list',
+			filters: { licenseeNumber: id('C') },
+			returnAll: true,
+		});
+		for (const t of transactions) expect(t.licenseeNumber ?? id('C')).toBe(id('C'));
+	});
+
+	it('creates a shop link and filters tokens by type', async () => {
+		const [token] = await node({
+			resource: 'token',
+			operation: 'create',
+			tokenType: 'SHOP',
+			licenseeNumber: id('C'),
+		});
+		tokenNumber = token.number as string;
+		expect(token.shopURL).toMatch(/^https:\/\//);
+		const shops = await node({
+			resource: 'token',
+			operation: 'list',
+			filters: { tokenType: 'SHOP' },
+			limit: 20,
+		});
+		expect(shops.length).toBeGreaterThan(0);
+		expect(new Set(shops.map((t) => t.tokenType))).toEqual(new Set(['SHOP']));
+	});
+
+	it('registers a webhook and keeps its secret', async () => {
+		await trigger.webhookMethods.default.create.call(hook);
+		const [notification] = await node({
+			resource: 'notification',
+			operation: 'get',
+			number: webhookData.notificationNumber,
+		});
+		expect(notification.endpoint).toContain(`secret=${webhookData.secret}`);
+	});
+
+	it('reports a missing entity with the server message', async () => {
+		await expect(
+			node({ resource: 'product', operation: 'get', number: id('NONE') }),
+		).rejects.toThrow('does not exist');
+	});
+});
