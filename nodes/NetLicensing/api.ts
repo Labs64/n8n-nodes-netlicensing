@@ -1,0 +1,375 @@
+/**
+ * The NetLicensing REST API, independent of how requests are sent.
+ * Reference: https://netlicensing.io/wiki/restful-api
+ */
+
+export interface ApiRequest {
+	method: 'GET' | 'POST' | 'DELETE';
+	/** Path below the base URL, without a leading slash. */
+	path: string;
+	/** Query string for GET and DELETE, form body for POST. */
+	params: Record<string, string>;
+}
+
+export interface ApiResponse {
+	status: number;
+	body?: unknown;
+}
+
+export type Send = (request: ApiRequest) => Promise<ApiResponse>;
+
+export class NetLicensingError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly infos: Info[] = [],
+	) {
+		super(message);
+		this.name = 'NetLicensingError';
+	}
+}
+
+interface Info {
+	id?: string;
+	type?: string;
+	value?: string;
+}
+
+interface Item {
+	type?: string;
+	name?: string;
+	property?: Array<{ name: string; value: string | null }>;
+	list?: Item[];
+}
+
+interface Body {
+	infos?: { info?: Info[] };
+	items?: { item?: Item[]; totalpages?: string; totalitems?: string };
+	ttl?: string;
+}
+
+interface Resource {
+	path: string;
+	/** Item type in responses. */
+	type: string;
+}
+
+const RESOURCES: Record<string, Resource> = {
+	product: { path: 'product', type: 'Product' },
+	productModule: { path: 'productmodule', type: 'ProductModule' },
+	licenseTemplate: { path: 'licensetemplate', type: 'LicenseTemplate' },
+	licensee: { path: 'licensee', type: 'Licensee' },
+	license: { path: 'license', type: 'License' },
+	bundle: { path: 'bundle', type: 'Bundle' },
+	token: { path: 'token', type: 'Token' },
+	transaction: { path: 'transaction', type: 'Transaction' },
+	notification: { path: 'notification', type: 'Notification' },
+	paymentMethod: { path: 'paymentmethod', type: 'PaymentMethod' },
+};
+
+const UTILITY: Record<string, Resource> = {
+	listCountries: { path: 'utility/countries', type: 'Country' },
+	listLicenseTypes: { path: 'utility/licenseTypes', type: 'LicenseType' },
+	listLicensingModels: { path: 'utility/licensingModels', type: 'LicensingModelProperties' },
+};
+
+export const OPERATIONS: Record<string, string[]> = {
+	product: ['create', 'delete', 'get', 'list', 'update'],
+	productModule: ['create', 'delete', 'get', 'list', 'update'],
+	licenseTemplate: ['create', 'delete', 'get', 'list', 'update'],
+	licensee: ['create', 'delete', 'get', 'list', 'transfer', 'update', 'validate'],
+	license: ['create', 'delete', 'get', 'list', 'update'],
+	bundle: ['create', 'delete', 'get', 'list', 'obtain', 'update'],
+	token: ['create', 'delete', 'get', 'list'],
+	transaction: ['create', 'get', 'list', 'update'],
+	notification: ['create', 'delete', 'get', 'list', 'update'],
+	paymentMethod: ['get', 'list', 'update'],
+	utility: ['listCountries', 'listLicenseTypes', 'listLicensingModels'],
+};
+
+/** Request parameter that carries the parent number on create. */
+const PARENT_PARAM: Record<string, string> = {
+	licensee: 'productNumber',
+	productModule: 'productNumber',
+	licenseTemplate: 'productModuleNumber',
+	license: 'licenseeNumber',
+};
+
+export interface OperationParams {
+	number?: string;
+	parentNumber?: string;
+	licenseTemplateNumber?: string;
+	sourceLicenseeNumber?: string;
+	licenseeNumber?: string;
+	forceCascade?: boolean;
+	filter?: Record<string, string | number | boolean>;
+	properties?: Record<string, unknown>;
+	// validate
+	productNumber?: string;
+	licenseeName?: string;
+	licenseeSecret?: string;
+	dryRun?: boolean;
+	moduleParameters?: Record<string, Record<string, string>>;
+}
+
+type Entity = Record<string, unknown>;
+
+// The API sends every value as a string. These are converted; the rest stay as sent.
+const NUMERIC = new Set([
+	'discount',
+	'grandTotal',
+	'maxCheckoutValidity',
+	'maxSessions',
+	'price',
+	'quantity',
+	'quota',
+	'redThreshold',
+	'timeVolume',
+	'usedQuantity',
+	'vatPercent',
+	'yellowThreshold',
+]);
+const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed: 'dateClosed' };
+
+function convert(name: string, value: string | null): unknown {
+	if (value === 'true' || value === 'false') return value === 'true';
+	if (value && NUMERIC.has(name) && Number.isFinite(Number(value))) return Number(value);
+	return value;
+}
+
+export function toEntity(item: Item): Entity {
+	const out: Entity = {};
+	for (const { name, value } of item.property ?? []) {
+		out[RENAMED[name] ?? name] = convert(name, value);
+	}
+	for (const list of item.list ?? []) {
+		const key = list.name ?? 'list';
+		((out[key] ??= []) as Entity[]).push(toEntity(list));
+	}
+	for (const key of ['events', 'licenseTemplateNumbers']) {
+		if (typeof out[key] === 'string') out[key] = (out[key] as string).split(',');
+	}
+	return out;
+}
+
+/** Turns entity properties into request parameters. */
+export function toParams(properties: Record<string, unknown>): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [key, value] of Object.entries(properties)) {
+		if (value === undefined || value === null) continue;
+		const name = key === 'dateCreated' || key === 'dateClosed' ? key.toLowerCase() : key;
+		out[name] = Array.isArray(value) ? value.join(',') : String(value);
+	}
+	return out;
+}
+
+async function call(send: Send, request: ApiRequest): Promise<Body> {
+	const { status, body } = await send(request);
+	const parsed = (typeof body === 'string' && body ? safeJson(body) : body) as Body | undefined;
+	const infos = parsed?.infos?.info ?? [];
+	const failed = infos.find((info) => info.type === 'ERROR');
+	if (status >= 400 || failed) {
+		const message = (failed ?? infos[0])?.value ?? `NetLicensing request failed (HTTP ${status})`;
+		throw new NetLicensingError(message, status, infos);
+	}
+	return parsed ?? {};
+}
+
+function safeJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+}
+
+const itemsOf = (body: Body, type: string): Entity[] =>
+	(body.items?.item ?? []).filter((item) => item.type === type).map(toEntity);
+
+const encodeFilter = (filter: Record<string, string | number | boolean>): string =>
+	Object.entries(filter)
+		.map(([key, value]) => `${key}=${String(value)}`)
+		.join(';');
+
+function requireParam(value: string | undefined, name: string): string {
+	if (!value) throw new Error(`Parameter "${name}" is required for this operation`);
+	return value;
+}
+
+function validationParams(params: OperationParams): Record<string, string> {
+	const out = toParams({
+		productNumber: params.productNumber || undefined,
+		licenseeName: params.licenseeName || undefined,
+		licenseeSecret: params.licenseeSecret || undefined,
+		dryRun: params.dryRun || undefined,
+	});
+	// Modules are numbered: productModuleNumber0, sessionId0, productModuleNumber1, ...
+	Object.entries(params.moduleParameters ?? {}).forEach(([moduleNumber, values], index) => {
+		out[`productModuleNumber${index}`] = moduleNumber;
+		for (const [key, value] of Object.entries(values)) out[`${key}${index}`] = value;
+	});
+	return out;
+}
+
+export interface Page {
+	items: Entity[];
+	totalPages: number;
+}
+
+async function readPage(
+	send: Send,
+	{ path, type }: Resource,
+	filter: Record<string, string | number | boolean>,
+): Promise<Page> {
+	const params: Record<string, string> =
+		Object.keys(filter).length > 0 ? { filter: encodeFilter(filter) } : {};
+	const body = await call(send, { method: 'GET', path, params });
+	return { items: itemsOf(body, type), totalPages: Number(body.items?.totalpages ?? 1) };
+}
+
+function resourceFor(resource: string, operation: string): Resource {
+	if (!OPERATIONS[resource]) throw new Error(`Unknown resource "${resource}"`);
+	if (!OPERATIONS[resource].includes(operation)) {
+		throw new Error(`Operation "${operation}" is not supported for resource "${resource}"`);
+	}
+	return resource === 'utility' ? UTILITY[operation] : RESOURCES[resource];
+}
+
+const PAGE_SIZE = 100;
+
+/** Reads list pages until the server has no more or the limit is reached. */
+export async function listItems(
+	send: Send,
+	resource: string,
+	operation: string,
+	filter: Record<string, string>,
+	limit = Infinity,
+): Promise<Entity[]> {
+	const target = resourceFor(resource, operation);
+	// The license type and licensing model lists are not paged.
+	if (operation === 'listLicenseTypes' || operation === 'listLicensingModels') {
+		return (await readPage(send, target, {})).items.slice(0, limit);
+	}
+	const all: Entity[] = [];
+	for (let page = 0; all.length < limit; page++) {
+		const { items, totalPages } = await readPage(send, target, {
+			...filter,
+			page,
+			items: PAGE_SIZE,
+		});
+		all.push(...items);
+		if (items.length === 0 || page + 1 >= totalPages) break;
+	}
+	return all.slice(0, limit);
+}
+
+/** Runs any operation except the list ones, see listItems. */
+export async function executeOperation(
+	send: Send,
+	resource: string,
+	operation: string,
+	params: OperationParams,
+): Promise<Entity | Entity[]> {
+	const { path, type } = resourceFor(resource, operation);
+	const one = async (request: ApiRequest) => itemsOf(await call(send, request), type)[0] ?? {};
+	const target = () => `${path}/${encodeURIComponent(requireParam(params.number, 'number'))}`;
+	const properties = () => toParams(params.properties ?? {});
+
+	switch (operation) {
+		case 'get':
+			return await one({ method: 'GET', path: target(), params: {} });
+		case 'create': {
+			const body = properties();
+			const parentName = PARENT_PARAM[resource];
+			if (resource === 'licensee') requireParam(params.parentNumber, parentName);
+			if (parentName && params.parentNumber) body[parentName] = params.parentNumber;
+			if (params.licenseTemplateNumber) body.licenseTemplateNumber = params.licenseTemplateNumber;
+			return await one({ method: 'POST', path, params: body });
+		}
+		case 'update':
+			return await one({ method: 'POST', path: target(), params: properties() });
+		case 'delete':
+			await call(send, {
+				method: 'DELETE',
+				path: target(),
+				params: { forceCascade: String(params.forceCascade ?? false) },
+			});
+			return { deleted: true };
+		case 'validate': {
+			const body = await call(send, {
+				method: 'POST',
+				path: `${target()}/validate`,
+				params: validationParams(params),
+			});
+			const validations = Object.fromEntries(
+				itemsOf(body, 'ProductModuleValidation').map((v) => [String(v.productModuleNumber), v]),
+			);
+			return { validations, ttl: body.ttl };
+		}
+		case 'transfer':
+			await call(send, {
+				method: 'POST',
+				path: `${target()}/transfer`,
+				params: {
+					sourceLicenseeNumber: requireParam(params.sourceLicenseeNumber, 'sourceLicenseeNumber'),
+				},
+			});
+			return { success: true };
+		case 'obtain': {
+			const body = await call(send, {
+				method: 'POST',
+				path: `${target()}/obtain`,
+				params: { licenseeNumber: requireParam(params.licenseeNumber, 'licenseeNumber') },
+			});
+			return itemsOf(body, 'License');
+		}
+		default:
+			throw new Error(`Operation "${operation}" is not implemented`);
+	}
+}
+
+type NameValue = { name: string; value: string };
+
+/** Turns the values of an n8n field collection into entity properties. */
+export function buildProperties(
+	operation: string,
+	resource: string,
+	fields: Record<string, unknown>,
+): Record<string, unknown> {
+	const { customProperties, ...typed } = fields;
+	const custom = (customProperties as { property?: NameValue[] } | undefined)?.property ?? [];
+	const out: Record<string, unknown> = {};
+	// The API requires "active" when these entities are created.
+	const needsActive = [
+		'product',
+		'productModule',
+		'licenseTemplate',
+		'licensee',
+		'license',
+		'transaction',
+		'bundle',
+	];
+	if (operation === 'create' && needsActive.includes(resource)) out.active = true;
+	for (const { name, value } of custom) {
+		if (name) out[name] = value;
+	}
+	Object.assign(out, typed);
+	if (typeof out.licenseTemplateNumbers === 'string') {
+		out.licenseTemplateNumbers = out.licenseTemplateNumbers
+			.split(',')
+			.map((n) => n.trim())
+			.filter(Boolean);
+	}
+	return out;
+}
+
+export function groupModuleParameters(
+	entries: Array<NameValue & { moduleNumber: string }>,
+): Record<string, Record<string, string>> {
+	const out: Record<string, Record<string, string>> = {};
+	for (const { moduleNumber, name, value } of entries) {
+		if (!moduleNumber || !name) continue;
+		(out[moduleNumber] ??= {})[name] = value;
+	}
+	return out;
+}

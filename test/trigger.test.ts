@@ -3,32 +3,25 @@ import { describe, expect, it, vi } from 'vitest';
 const created: Array<{ endpoint: string }> = [];
 const deleted: string[] = [];
 
-vi.mock('netlicensing-client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('netlicensing-client')>();
-	return {
-		...real,
-		NotificationService: {
-			create: async (_ctx: unknown, entity: { serialize: () => { endpoint: string } }) => {
-				created.push(entity.serialize());
-				return { number: 'N1' };
-			},
-			delete: async (_ctx: unknown, number: string) => {
-				deleted.push(number);
-				return { number };
-			},
-		},
-	};
-});
+import { NetLicensingTrigger } from '../nodes/NetLicensingTrigger/NetLicensingTrigger.node';
 
-const { NetLicensingTrigger } = await import(
-	'../nodes/NetLicensingTrigger/NetLicensingTrigger.node'
-);
 const trigger = new NetLicensingTrigger();
 const hooks = trigger.webhookMethods.default;
 
 function hookContext(staticData: Record<string, unknown>) {
 	return {
-		getCredentials: async () => ({ apiKey: 'test' }),
+		getCredentials: async () => ({ baseUrl: 'https://api.example', apiKey: 'test' }),
+		helpers: {
+			httpRequestWithAuthentication: async (
+				_credential: string,
+				options: { method: string; url: string; body?: string },
+			) => {
+				if (options.method === 'DELETE') deleted.push(options.url.split('/').pop()!);
+				else created.push(Object.fromEntries(new URLSearchParams(options.body)) as never);
+				const property = [{ name: 'number', value: 'N1' }];
+				return { statusCode: 200, body: { items: { item: [{ type: 'Notification', property }] } } };
+			},
+		},
 		getNodeParameter: () => ['LICENSE_CREATED'],
 		getNodeWebhookUrl: () => 'https://n8n.example/webhook/abc',
 		getWorkflow: () => ({ id: 'w1' }),

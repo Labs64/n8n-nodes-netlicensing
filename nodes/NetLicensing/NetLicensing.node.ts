@@ -9,19 +9,19 @@ import {
 	type IDataObject,
 	type INodeProperties,
 	type INodeTypeDescription,
+	type JsonObject,
 } from 'n8n-workflow';
 import {
 	buildProperties,
-	createClient,
 	executeOperation,
 	groupModuleParameters,
 	listItems,
-	mapError,
+	NetLicensingError,
 	OPERATIONS,
-	type NetLicensingClient,
 	type OperationParams,
-} from '../../lib/operations';
+} from './api';
 import { entityFields, REQUIRED_FIELDS } from './fields';
+import { createSend } from './transport';
 
 const RESOURCE_LABELS: Record<string, string> = {
 	product: 'Product',
@@ -141,14 +141,8 @@ async function loadOptionsFor(
 	resource: string,
 	operation = 'list',
 ): Promise<INodePropertyOptions[]> {
-	const credentials = await this.getCredentials('netLicensingApi');
-	const client = createClient({
-		baseUrl: credentials.baseUrl as string,
-		apiKey: credentials.apiKey as string,
-	});
-	const items = (await listItems(client, resource, operation, {}, 1000)) as Array<
-		Record<string, unknown>
-	>;
+	const send = await createSend(this);
+	const items = await listItems(send, resource, operation, {}, 1000);
 	return items.map((item) => {
 		const value = String(item.number ?? item.name);
 		return {
@@ -197,13 +191,6 @@ export class NetLicensing implements INodeType {
 			},
 			...entityFields,
 			{
-				displayName: 'Transaction Number',
-				name: 'transactionNumber',
-				type: 'string',
-				default: '',
-				displayOptions: { show: { resource: ['license'], operation: ['create', 'update'] } },
-			},
-			{
 				displayName: 'Source Licensee Number',
 				name: 'sourceLicenseeNumber',
 				type: 'string',
@@ -222,12 +209,21 @@ export class NetLicensing implements INodeType {
 				displayOptions: { show: { resource: ['bundle'], operation: ['obtain'] } },
 			},
 			{
-				displayName: 'Force Cascade',
-				name: 'forceCascade',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to also delete dependent entities',
+				displayName: 'Options',
+				name: 'deleteOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
 				displayOptions: { show: { operation: ['delete'] } },
+				options: [
+					{
+						displayName: 'Force Cascade',
+						name: 'forceCascade',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to also delete dependent entities',
+					},
+				],
 			},
 			{
 				displayName: 'Return All',
@@ -257,37 +253,43 @@ export class NetLicensing implements INodeType {
 				options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
 			},
 			{
-				displayName: 'Product Name or ID',
-				name: 'productNumber',
-				type: 'options',
-				typeOptions: { loadOptionsMethod: 'getProducts' },
-				default: '',
-				description:
-					'Required only when licensee auto-create is enabled for the product. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+				displayName: 'Options',
+				name: 'validateOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
 				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
-			},
-			{
-				displayName: 'Licensee Name',
-				name: 'licenseeName',
-				type: 'string',
-				default: '',
-				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
-			},
-			{
-				displayName: 'Licensee Secret',
-				name: 'licenseeSecret',
-				type: 'string',
-				typeOptions: { password: true },
-				default: '',
-				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
-			},
-			{
-				displayName: 'Dry Run',
-				name: 'dryRun',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to validate without consuming quota, credits or sessions',
-				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
+				options: [
+					{
+						displayName: 'Dry Run',
+						name: 'dryRun',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to validate without consuming quota, credits or sessions',
+					},
+					{
+						displayName: 'Licensee Name',
+						name: 'licenseeName',
+						type: 'string',
+						default: '',
+					},
+					{
+						displayName: 'Licensee Secret',
+						name: 'licenseeSecret',
+						type: 'string',
+						typeOptions: { password: true },
+						default: '',
+					},
+					{
+						displayName: 'Product Name or ID',
+						name: 'productNumber',
+						type: 'options',
+						typeOptions: { loadOptionsMethod: 'getProducts' },
+						default: '',
+						description:
+							'Required only when licensee auto-create is enabled for the product. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					},
+				],
 			},
 			{
 				displayName: 'Module Parameters',
@@ -334,11 +336,7 @@ export class NetLicensing implements INodeType {
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const items = this.getInputData();
-		const credentials = await this.getCredentials('netLicensingApi');
-		const client: NetLicensingClient = createClient({
-			baseUrl: credentials.baseUrl as string,
-			apiKey: credentials.apiKey as string,
-		});
+		const send = await createSend(this);
 		const resource = this.getNodeParameter('resource', 0) as string;
 		const operation = this.getNodeParameter('operation', 0) as string;
 		const returnData: INodeExecutionData[] = [];
@@ -348,7 +346,7 @@ export class NetLicensing implements INodeType {
 				const str = (name: string) => (this.getNodeParameter(name, i, '') as string) || undefined;
 				const push = (entry: unknown) =>
 					returnData.push({
-						json: (entry && typeof entry === 'object' ? entry : { value: entry }) as IDataObject,
+						json: entry as IDataObject,
 						pairedItem: { item: i },
 					});
 				const entries = <T>(name: string, key: string) =>
@@ -363,7 +361,7 @@ export class NetLicensing implements INodeType {
 					const limit = (this.getNodeParameter('returnAll', i, false) as boolean)
 						? Infinity
 						: (this.getNodeParameter('limit', i, 50) as number);
-					(await listItems(client, resource, operation, filter, limit)).forEach(push);
+					(await listItems(send, resource, operation, filter, limit)).forEach(push);
 					continue;
 				}
 
@@ -384,36 +382,38 @@ export class NetLicensing implements INodeType {
 					properties = buildProperties(operation, resource, { ...fields, ...top });
 				}
 
+				const options = (name: string) =>
+					this.getNodeParameter(name, i, {}) as Record<string, string | boolean | undefined>;
+				const validate = options('validateOptions');
 				const params: OperationParams = {
 					number: str('number'),
 					parentNumber: str('parentNumber'),
 					licenseTemplateNumber: str('licenseTemplateNumber'),
-					transactionNumber: str('transactionNumber'),
 					sourceLicenseeNumber: str('sourceLicenseeNumber'),
 					licenseeNumber: str('licenseeNumber'),
-					forceCascade: this.getNodeParameter('forceCascade', i, false) as boolean,
+					forceCascade: options('deleteOptions').forceCascade as boolean | undefined,
 					properties,
-					productNumber: str('productNumber'),
-					licenseeName: str('licenseeName'),
-					licenseeSecret: str('licenseeSecret'),
-					dryRun: this.getNodeParameter('dryRun', i, false) as boolean,
+					productNumber: validate.productNumber as string | undefined,
+					licenseeName: validate.licenseeName as string | undefined,
+					licenseeSecret: validate.licenseeSecret as string | undefined,
+					dryRun: validate.dryRun as boolean | undefined,
 					moduleParameters: groupModuleParameters(entries('moduleParameters', 'parameter')),
 				};
-				const result = await executeOperation(client, resource, operation, params);
-				push(operation === 'delete' ? { deleted: true } : (result ?? {}));
+				const result = await executeOperation(send, resource, operation, params);
+				for (const entry of Array.isArray(result) ? result : [result]) push(entry);
 			} catch (error) {
+				const known = error instanceof NetLicensingError ? error : undefined;
+				const message = (error as Error).message;
 				if (this.continueOnFail()) {
-					const mapped = mapError(error);
 					returnData.push({
-						json: { error: mapped.message, status: mapped.status, infos: mapped.infos } as IDataObject,
+						json: { error: message, status: known?.status, infos: known?.infos } as IDataObject,
 						pairedItem: { item: i },
 					});
 					continue;
 				}
-				const mapped = mapError(error);
-				throw new NodeApiError(this.getNode(), error as never, {
-					message: mapped.message,
-					description: mapped.status ? `NetLicensing HTTP ${mapped.status}` : undefined,
+				throw new NodeApiError(this.getNode(), { message } as JsonObject, {
+					message,
+					httpCode: known ? String(known.status) : undefined,
 					itemIndex: i,
 				});
 			}

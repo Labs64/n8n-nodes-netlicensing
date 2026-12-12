@@ -1,4 +1,9 @@
-import type { ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
+import type {
+	IAuthenticateGeneric,
+	ICredentialTestRequest,
+	ICredentialType,
+	INodeProperties,
+} from 'n8n-workflow';
 
 export class NetLicensingApi implements ICredentialType {
 	name = 'netLicensingApi';
@@ -28,14 +33,18 @@ export class NetLicensingApi implements ICredentialType {
 				'API key from the NetLicensing Management Console. Use the least-privileged role that covers your workflow: ROLE_APIKEY_LICENSEE for validation only, OPERATION or MAINTENANCE for creating licensees and licenses, ADMIN only when required. Never use your account password.',
 		},
 	];
-	// Cheap authenticated read via the utility endpoint the client library
-	// uses for UtilityService.listLicensingModels. HTTP Basic with the
-	// literal username "apiKey" and the key as password.
+	authenticate: IAuthenticateGeneric = {
+		type: 'generic',
+		properties: {
+			// HTTP Basic with the literal user name "apiKey" and the key as password.
+			auth: { username: 'apiKey', password: '={{$credentials.apiKey}}' },
+		},
+	};
+
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: '={{$credentials.baseUrl}}',
 			url: '/utility/licensingModels',
-			auth: { username: 'apiKey', password: '={{$credentials.apiKey}}' },
 		},
 	};
 }

@@ -3,19 +3,16 @@
     "name": "Labs64 GmbH",
     "email": "info@netlicensing.io"
   },
-  "description": "n8n community node for Labs64 NetLicensing: products, licensees, licenses, validation, bundles, tokens and webhooks",
+  "description": "n8n community node for Labs64 NetLicensing: validate licenses and manage products, licensees and licenses",
   "devDependencies": {
     "@n8n/node-cli": "^1.5.5",
     "@types/node": "^24.0.0",
-    "axios": "^1.9.0",
-    "esbuild": "^0.28.1",
     "n8n-workflow": "^3.5.3",
-    "netlicensing-client": "2.0.7",
     "typescript": "^5.9.0",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=22.23.4"
+    "node": ">=22"
   },
   "files": [
     "dist",
@@ -23,16 +20,22 @@
     "README.md",
     "LICENSE"
   ],
-  "homepage": "https://netlicensing.io",
+  "homepage": "https://github.com/Labs64/n8n-nodes-netlicensing#readme",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
     "netlicensing",
+    "labs64",
     "licensing",
-    "labs64"
+    "license-management",
+    "license-validation",
+    "software-licensing",
+    "subscription",
+    "floating-licenses",
+    "node-locked",
+    "pay-per-use"
   ],
   "license": "MIT",
-  "main": "dist/nodes/NetLicensing/NetLicensing.node.js",
   "n8n": {
     "credentials": [
       "dist/credentials/NetLicensingApi.credentials.js"
@@ -53,13 +56,20 @@
     "url": "git+https://github.com/Labs64/n8n-nodes-netlicensing.git"
   },
   "scripts": {
+    "build": "n8n-node build",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "build": "n8n-node build && esbuild dist/lib/operations.js --alias:netlicensing-client=./node_modules/netlicensing-client/dist/index.mjs --bundle --platform=browser --format=cjs --target=node22 --outfile=dist/lib/operations.bundle.js && mv dist/lib/operations.bundle.js dist/lib/operations.js && rm -rf dist/_external_sample_*",
     "dev": "n8n-node dev",
     "lint": "n8n-node lint",
     "lint:fix": "n8n-node lint --fix",
+    "scan": "npx -y @n8n/scan-community-package@1.6.1 ./",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "bugs": {
+    "url": "https://github.com/Labs64/n8n-nodes-netlicensing/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
