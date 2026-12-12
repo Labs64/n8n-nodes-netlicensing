@@ -65,7 +65,8 @@
           "id": "REPLACE_WITH_CREDENTIAL_ID",
           "name": "NetLicensing API"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {

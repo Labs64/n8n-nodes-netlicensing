@@ -268,8 +268,15 @@ describe('documented endpoints', () => {
 		[402, 'pricing plan'.replace('pricing ', '')],
 		[403, 'role of the API key'],
 	])('explains HTTP %i', async (status, hint) => {
-		const send = server({}, status);
+		const send = server({ infos: { info: [{ type: 'ERROR', value: 'No' }] } }, status);
 		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(hint);
+	});
+
+	it('does not blame the key role for a 403 without a message', async () => {
+		const send = server(undefined, 403);
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
+			'blocked before it reached the API',
+		);
 	});
 
 	it('tells how long to wait after HTTP 429', async () => {

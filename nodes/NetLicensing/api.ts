@@ -204,11 +204,15 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 	const failed = infos.find((info) => info.type === 'ERROR');
 	if (status >= 400 || failed) {
 		const message = (failed ?? infos[0])?.value ?? `NetLicensing request failed (HTTP ${status})`;
-		const hint = errorHint(status, retryAfter);
+		// A 403 without a message comes from the firewall in front of the API, not from a key role.
+		const hint = status === 403 && infos.length === 0 ? BLOCKED : errorHint(status, retryAfter);
 		throw new NetLicensingError(hint ? `${message}. ${hint}` : message, status, infos);
 	}
 	return parsed ?? {};
 }
+
+const BLOCKED =
+	'The request was blocked before it reached the API, for example because a webhook address points to localhost or a private network';
 
 /** What to do about the statuses whose message alone does not say it. */
 function errorHint(status: number, retryAfter?: string): string {

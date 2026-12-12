@@ -66,7 +66,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 
-**NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. NetLicensing only calls HTTPS addresses with a public certificate.
+**NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. NetLicensing only calls HTTPS addresses with a public certificate, and refuses to register `localhost` or private network addresses. If n8n runs locally or behind a proxy, set its `WEBHOOK_URL` to the public address.
 
 The node passes the [notification payload](https://netlicensing.io/wiki/notifications) through in `body`:
 
@@ -110,6 +110,8 @@ Some licensing models need input. Add it under **Module Parameters**, with the n
 | Node-Locked | Node Secret, required when the module's secret mode is Client |
 | Pay-per-Use | Used Quantity (records uses) or Reserve Quantity, never both |
 
+A customer with a Floating license needs its Session ID and Action in every validation, also to check or record another module.
+
 **Options > Dry Run** validates without saving anything. To save API calls, reuse a result until its `ttl`.
 
 ## Working with fields
@@ -144,7 +146,7 @@ The node shows NetLicensing's own message. Turn on **On Error > Continue** to ha
 | Status | Meaning |
 |---|---|
 | 400 | invalid request, or the entity does not exist |
-| 401, 403 | wrong API key, or its role is too limited |
+| 401, 403 | wrong API key, or its role is too limited. A 403 without a message means the request was blocked, for example for a local webhook address |
 | 402 | your plan does not include the operation |
 | 429 | too many requests at once. Turn on **Retry On Fail**; it says nothing about the license |
 

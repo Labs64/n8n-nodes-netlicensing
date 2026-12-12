@@ -15,7 +15,13 @@
       "position": [
         240,
         300
-      ]
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
     },
     {
       "parameters": {
