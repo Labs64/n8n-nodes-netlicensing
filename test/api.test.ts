@@ -111,9 +111,9 @@ describe('request format', () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	it('covers 11 resources and 56 operations', () => {
-		expect(Object.keys(OPERATIONS)).toHaveLength(11);
-		expect(Object.values(OPERATIONS).flat()).toHaveLength(56);
+	it('covers 12 resources and 61 operations', () => {
+		expect(Object.keys(OPERATIONS)).toHaveLength(12);
+		expect(Object.values(OPERATIONS).flat()).toHaveLength(61);
 	});
 });
 
@@ -227,5 +227,76 @@ describe('listItems', () => {
 		const send = server({ items: { item: [item('LicenseType', { name: 'FEATURE' })] } });
 		expect(await listItems(send, 'utility', 'listLicenseTypes', {})).toEqual([{ name: 'FEATURE' }]);
 		expect(send).toHaveBeenCalledWith({ method: 'GET', path: 'utility/licenseTypes', params: {} });
+	});
+});
+
+describe('documented endpoints', () => {
+	it('repeats the discount parameter and joins other lists', async () => {
+		const send = server();
+		await executeOperation(send, 'product', 'update', {
+			number: 'P',
+			properties: { discount: ['10;EUR;1', '20;EUR;5%'] },
+		});
+		expect(send.mock.calls[0][0].params).toEqual({ discount: ['10;EUR;1', '20;EUR;5%'] });
+	});
+
+	it.each(['token', 'bundle', 'notification'])('deletes a %s without forceCascade', async (r) => {
+		const send = server();
+		await executeOperation(send, r, 'delete', { number: 'N', forceCascade: true });
+		expect(send.mock.calls[0][0].params).toEqual({});
+	});
+
+	it('refuses used and reserve quantity together', async () => {
+		const send = server();
+		await expect(
+			executeOperation(send, 'licensee', 'validate', {
+				number: 'C',
+				moduleParameters: { M: { usedQuantity: '1', reserveQuantity: '1' } },
+			}),
+		).rejects.toThrow('not both');
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('saves the parent feature under its documented name', () => {
+		expect(buildProperties('update', 'license', { parentfeature: 'L1' })).toEqual({
+			parentFeature: 'L1',
+		});
+	});
+
+	it.each([
+		[401, 'Check the API key'],
+		[402, 'pricing plan'.replace('pricing ', '')],
+		[403, 'role of the API key'],
+	])('explains HTTP %i', async (status, hint) => {
+		const send = server({}, status);
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(hint);
+	});
+
+	it('tells how long to wait after HTTP 429', async () => {
+		const send = vi.fn<Send>(async () => ({ status: 429, retryAfter: '7' }));
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
+			'Retry after 7 seconds',
+		);
+	});
+
+	it('turns chart lists into named series', async () => {
+		const send = server({
+			items: {
+				item: [
+					{
+						type: 'Chart',
+						list: [
+							{ name: 'Properties', property: [{ name: 'unit', value: 'month' }] },
+							{ name: 'RequestsPerDay', property: [{ name: 'data', value: '[[1,2]]' }] },
+						],
+					},
+				],
+			},
+		});
+		expect(await executeOperation(send, 'report', 'get', { reportName: 'requests-day' })).toEqual({
+			report: 'requests-day',
+			unit: 'month',
+			series: { RequestsPerDay: [[1, 2]] },
+		});
 	});
 });

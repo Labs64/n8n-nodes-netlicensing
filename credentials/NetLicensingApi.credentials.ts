@@ -23,6 +23,14 @@ export class NetLicensingApi implements ICredentialType {
 				'NetLicensing REST API base URL. Change only for a dedicated, Enterprise or Agent endpoint.',
 		},
 		{
+			displayName: 'Allow Unencrypted HTTP',
+			name: 'allowHttp',
+			type: 'boolean',
+			default: false,
+			description:
+				'Whether to send the API key over http, for example to a NetLicensing Agent in a trusted network',
+		},
+		{
 			displayName: 'API Key',
 			name: 'apiKey',
 			type: 'string',
@@ -43,8 +51,12 @@ export class NetLicensingApi implements ICredentialType {
 
 	test: ICredentialTestRequest = {
 		request: {
-			baseURL: '={{$credentials.baseUrl}}',
-			url: '/utility/licensingModels',
+			// Never test over plain http unless the user allowed it.
+			baseURL:
+				'={{ $credentials.allowHttp ? $credentials.baseUrl : $credentials.baseUrl.replace(/^http:/i, "https:") }}',
+			// Every key role may list products, so validation-only keys pass too.
+			url: '/product',
+			qs: { filter: 'page=0;items=1' },
 		},
 	};
 }

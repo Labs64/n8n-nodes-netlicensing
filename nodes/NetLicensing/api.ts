@@ -7,13 +7,17 @@ export interface ApiRequest {
 	method: 'GET' | 'POST' | 'DELETE';
 	/** Path below the base URL, without a leading slash. */
 	path: string;
-	/** Query string for GET and DELETE, form body for POST. */
-	params: Record<string, string>;
+	/** Query string for GET and DELETE, form body for POST. Arrays repeat the parameter. */
+	params: Record<string, string | string[]>;
+	/** Response format; JSON unless the endpoint renders HTML. */
+	accept?: 'text/html';
 }
 
 export interface ApiResponse {
 	status: number;
 	body?: unknown;
+	/** Seconds from the Retry-After header of a 429 response. */
+	retryAfter?: string;
 }
 
 export type Send = (request: ApiRequest) => Promise<ApiResponse>;
@@ -65,17 +69,19 @@ const RESOURCES: Record<string, Resource> = {
 	transaction: { path: 'transaction', type: 'Transaction' },
 	notification: { path: 'notification', type: 'Notification' },
 	paymentMethod: { path: 'paymentmethod', type: 'PaymentMethod' },
+	report: { path: 'reporting', type: 'Chart' },
 };
 
 const UTILITY: Record<string, Resource> = {
 	listCountries: { path: 'utility/countries', type: 'Country' },
+	listCurrencies: { path: 'utility/currencies', type: 'Currency' },
 	listLicenseTypes: { path: 'utility/licenseTypes', type: 'LicenseType' },
 	listLicensingModels: { path: 'utility/licensingModels', type: 'LicensingModelProperties' },
 };
 
 export const OPERATIONS: Record<string, string[]> = {
-	product: ['create', 'delete', 'get', 'list', 'update'],
-	productModule: ['create', 'delete', 'get', 'list', 'update'],
+	product: ['create', 'delete', 'get', 'list', 'resolveDiscount', 'update'],
+	productModule: ['create', 'delete', 'get', 'list', 'renderPricingTable', 'update'],
 	licenseTemplate: ['create', 'delete', 'get', 'list', 'update'],
 	licensee: [
 		'activate',
@@ -91,10 +97,11 @@ export const OPERATIONS: Record<string, string[]> = {
 	license: ['activate', 'create', 'deactivate', 'delete', 'get', 'list', 'update'],
 	bundle: ['create', 'delete', 'get', 'list', 'obtain', 'update'],
 	token: ['create', 'delete', 'get', 'list'],
-	transaction: ['create', 'get', 'list', 'update'],
+	transaction: ['create', 'get', 'list', 'sendOrderConfirmation', 'update'],
 	notification: ['create', 'delete', 'get', 'list', 'update'],
 	paymentMethod: ['get', 'list', 'update'],
-	utility: ['listCountries', 'listLicenseTypes', 'listLicensingModels'],
+	report: ['get'],
+	utility: ['listCountries', 'listCurrencies', 'listLicenseTypes', 'listLicensingModels'],
 };
 
 /** Request parameter that carries the parent number on create. */
@@ -113,12 +120,17 @@ export interface OperationParams {
 	licenseeNumber?: string;
 	forceCascade?: boolean;
 	filter?: Record<string, string | number | boolean>;
+	transactionNumber?: string;
+	promoCode?: string;
+	cartTotal?: string;
+	reportName?: string;
 	properties?: Record<string, unknown>;
 	// validate
 	productNumber?: string;
 	licenseeName?: string;
 	licenseeSecret?: string;
 	dryRun?: boolean;
+	forOfflineUse?: boolean;
 	moduleParameters?: Record<string, Record<string, string>>;
 }
 
@@ -162,27 +174,52 @@ export function toEntity(item: Item): Entity {
 	return out;
 }
 
+/** Hides the secret of webhooks that the trigger registered. */
+export function redactSecret(entity: Entity): Entity {
+	const { name, endpoint } = entity;
+	if (typeof endpoint !== 'string' || !String(name).startsWith('n8n ')) return entity;
+	return { ...entity, endpoint: endpoint.replace(/([?&]secret=)[^&]*/, '$1***') };
+}
+
 /** Turns entity properties into request parameters. */
-export function toParams(properties: Record<string, unknown>): Record<string, string> {
-	const out: Record<string, string> = {};
+export function toParams(properties: Record<string, unknown>): Record<string, string | string[]> {
+	const out: Record<string, string | string[]> = {};
 	for (const [key, value] of Object.entries(properties)) {
 		if (value === undefined || value === null) continue;
 		const name = key === 'dateCreated' || key === 'dateClosed' ? key.toLowerCase() : key;
-		out[name] = Array.isArray(value) ? value.join(',') : String(value);
+		// A product takes one "discount" parameter per volume discount.
+		if (Array.isArray(value)) {
+			out[name] = name === 'discount' ? value.map(String).filter(Boolean) : value.join(',');
+		} else {
+			out[name] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+		}
 	}
 	return out;
 }
 
 async function call(send: Send, request: ApiRequest): Promise<Body> {
-	const { status, body } = await send(request);
+	const { status, body, retryAfter } = await send(request);
 	const parsed = (typeof body === 'string' && body ? safeJson(body) : body) as Body | undefined;
 	const infos = parsed?.infos?.info ?? [];
 	const failed = infos.find((info) => info.type === 'ERROR');
 	if (status >= 400 || failed) {
 		const message = (failed ?? infos[0])?.value ?? `NetLicensing request failed (HTTP ${status})`;
-		throw new NetLicensingError(message, status, infos);
+		const hint = errorHint(status, retryAfter);
+		throw new NetLicensingError(hint ? `${message}. ${hint}` : message, status, infos);
 	}
 	return parsed ?? {};
+}
+
+/** What to do about the statuses whose message alone does not say it. */
+function errorHint(status: number, retryAfter?: string): string {
+	if (status === 401) return 'Check the API key in the credential';
+	if (status === 402) return 'Your NetLicensing plan does not include this operation';
+	if (status === 403) return 'The role of the API key does not allow this operation';
+	if (status === 429) {
+		const wait = retryAfter ? ` Retry after ${retryAfter} seconds` : ' Retry later';
+		return `Too many requests in a short time.${wait}; it says nothing about the license`;
+	}
+	return '';
 }
 
 function safeJson(text: string): unknown {
@@ -212,15 +249,21 @@ function requireParam(value: string | undefined, name: string): string {
 	return value;
 }
 
-function validationParams(params: OperationParams): Record<string, string> {
+function validationParams(params: OperationParams): Record<string, string | string[]> {
 	const out = toParams({
+		// Custom properties are stored if this call creates the licensee.
+		...params.properties,
 		productNumber: params.productNumber || undefined,
 		licenseeName: params.licenseeName || undefined,
 		licenseeSecret: params.licenseeSecret || undefined,
 		dryRun: params.dryRun || undefined,
+		forOfflineUse: params.forOfflineUse || undefined,
 	});
 	// Modules are numbered: productModuleNumber0, sessionId0, productModuleNumber1, ...
 	Object.entries(params.moduleParameters ?? {}).forEach(([moduleNumber, values], index) => {
+		if (values.usedQuantity && values.reserveQuantity) {
+			throw new Error(`Module "${moduleNumber}": send usedQuantity or reserveQuantity, not both`);
+		}
 		out[`productModuleNumber${index}`] = moduleNumber;
 		for (const [key, value] of Object.entries(values)) out[`${key}${index}`] = value;
 	});
@@ -253,6 +296,9 @@ function resourceFor(resource: string, operation: string): Resource {
 
 const PAGE_SIZE = 100;
 
+/** Deleting these also takes a forceCascade flag; tokens, bundles and notifications do not. */
+export const CASCADING = ['product', 'productModule', 'licenseTemplate', 'licensee', 'license'];
+
 /** Merges the values of the Filters collection; a chosen parent wins over a custom filter. */
 export function buildFilter(fields: Record<string, unknown>): Record<string, string> {
 	const { customFilters, ...chosen } = fields;
@@ -276,8 +322,8 @@ export async function listItems(
 	limit = Infinity,
 ): Promise<Entity[]> {
 	const target = resourceFor(resource, operation);
-	// The license type and licensing model lists are not paged.
-	if (operation === 'listLicenseTypes' || operation === 'listLicensingModels') {
+	// These utility lists are not paged.
+	if (['listCurrencies', 'listLicenseTypes', 'listLicensingModels'].includes(operation)) {
 		return (await readPage(send, target, {})).items.slice(0, limit);
 	}
 	const all: Entity[] = [];
@@ -307,6 +353,7 @@ export async function executeOperation(
 
 	switch (operation) {
 		case 'get':
+			if (resource === 'report') return await report(send, params);
 			return await one({ method: 'GET', path: target(), params: {} });
 		case 'create': {
 			const body = properties();
@@ -329,7 +376,9 @@ export async function executeOperation(
 			await call(send, {
 				method: 'DELETE',
 				path: target(),
-				params: { forceCascade: String(params.forceCascade ?? false) },
+				params: CASCADING.includes(resource)
+					? { forceCascade: String(params.forceCascade ?? false) }
+					: {},
 			});
 			return { deleted: true };
 		case 'validate': {
@@ -356,13 +405,62 @@ export async function executeOperation(
 			const body = await call(send, {
 				method: 'POST',
 				path: `${target()}/obtain`,
-				params: { licenseeNumber: requireParam(params.licenseeNumber, 'licenseeNumber') },
+				params: toParams({
+					licenseeNumber: requireParam(params.licenseeNumber, 'licenseeNumber'),
+					transactionNumber: params.transactionNumber || undefined,
+				}),
 			});
 			return itemsOf(body, 'License');
+		}
+		case 'resolveDiscount': {
+			const promoCode = encodeURIComponent(requireParam(params.promoCode, 'promoCode'));
+			const body = await call(send, {
+				method: 'POST',
+				path: `${target()}/discount/${promoCode}/resolve`,
+				params: toParams({ cartTotal: params.cartTotal || undefined }),
+			});
+			return itemsOf(body, 'LicenseTemplate')[0] ?? {};
+		}
+		case 'sendOrderConfirmation':
+			await call(send, { method: 'GET', path: `${target()}/sendorderconfirmation`, params: {} });
+			return { success: true };
+		case 'renderPricingTable': {
+			const response = await send({
+				method: 'GET',
+				path: 'licensingmodel/PricingTable/render',
+				params: { productModuleNumber: requireParam(params.number, 'number') },
+				accept: 'text/html',
+			});
+			if (response.status >= 400) {
+				throw new NetLicensingError(
+					`No pricing table (HTTP ${response.status}): the module must exist and use the PricingTable model`,
+					response.status,
+				);
+			}
+			return { html: String(response.body) };
 		}
 		default:
 			throw new Error(`Operation "${operation}" is not implemented`);
 	}
+}
+
+/** A chart is a list of named series, each holding its points as a JSON string. */
+async function report(send: Send, params: OperationParams): Promise<Entity> {
+	const name = encodeURIComponent(requireParam(params.reportName, 'reportName'));
+	const filter = params.filter ?? {};
+	const body = await call(send, {
+		method: 'GET',
+		path: `reporting/${name}`,
+		params: Object.keys(filter).length > 0 ? { filter: encodeFilter(filter) } : {},
+	});
+	const series: Entity = {};
+	let properties: Entity = {};
+	for (const list of body.items?.item?.[0]?.list ?? []) {
+		const values = toEntity(list);
+		if (list.name === 'Properties') properties = values;
+		else series[list.name ?? 'data'] = safeJson(String(values.data)) ?? values.data;
+	}
+	return { report: params.reportName, ...properties, series };
 }
 
 type NameValue = { name: string; value: string };
@@ -391,6 +489,11 @@ export function buildProperties(
 		if (name) out[name] = value;
 	}
 	Object.assign(out, typed);
+	// Workflows saved with version 0.1 use the old, wrong spelling.
+	if ('parentfeature' in out) {
+		out.parentFeature ||= out.parentfeature;
+		delete out.parentfeature;
+	}
 	if (typeof out.licenseTemplateNumbers === 'string') {
 		out.licenseTemplateNumbers = out.licenseTemplateNumbers
 			.split(',')

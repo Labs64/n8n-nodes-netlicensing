@@ -14,11 +14,13 @@ import {
 import {
 	buildFilter,
 	buildProperties,
+	CASCADING,
 	executeOperation,
 	groupModuleParameters,
 	listItems,
 	NetLicensingError,
 	OPERATIONS,
+	redactSecret,
 	type OperationParams,
 } from './api';
 import { entityFields, REQUIRED_FIELDS } from './fields';
@@ -35,6 +37,7 @@ const RESOURCE_LABELS: Record<string, string> = {
 	transaction: 'Transaction',
 	notification: 'Notification (Webhook)',
 	paymentMethod: 'Payment Method',
+	report: 'Report',
 	utility: 'Utility',
 };
 
@@ -49,12 +52,22 @@ const OPERATION_LABELS: Record<string, string> = {
 	validate: 'Validate',
 	transfer: 'Transfer Licenses',
 	obtain: 'Obtain',
+	renderPricingTable: 'Render Pricing Table',
+	resolveDiscount: 'Resolve Promo Code',
+	sendOrderConfirmation: 'Send Order Confirmation',
 	listCountries: 'Get Countries',
+	listCurrencies: 'Get Currencies',
 	listLicenseTypes: 'Get License Types',
 	listLicensingModels: 'Get Licensing Models',
 };
 
-const LIST_OPERATIONS = ['list', 'listCountries', 'listLicenseTypes', 'listLicensingModels'];
+const LIST_OPERATIONS = [
+	'list',
+	'listCountries',
+	'listCurrencies',
+	'listLicenseTypes',
+	'listLicensingModels',
+];
 
 const singular = (resource: string) =>
 	resource === 'token' ? 'token' : (RESOURCE_LABELS[resource] ?? resource).toLowerCase().replace(/ \(.*\)/, '');
@@ -63,11 +76,47 @@ function actionLabel(resource: string, operation: string): string {
 	const object = singular(resource);
 	if (operation === 'list') return `Get many ${object}s`;
 	if (operation === 'transfer') return 'Transfer licenses';
+	if (operation === 'renderPricingTable') return 'Render pricing table';
+	if (operation === 'resolveDiscount') return 'Resolve promo code';
+	if (operation === 'sendOrderConfirmation') return 'Send order confirmation';
 	if (operation.startsWith('list')) {
 		const label = OPERATION_LABELS[operation].toLowerCase();
 		return label.charAt(0).toUpperCase() + label.slice(1);
 	}
 	return `${OPERATION_LABELS[operation]} ${object}`;
+}
+
+/** Lowest API key role per endpoint, as the REST API reference lists it. */
+function requiredRole(resource: string, operation: string): string | undefined {
+	const read = ['get', 'list'].includes(operation);
+	switch (resource) {
+		case 'product':
+			if (operation === 'resolveDiscount') return undefined;
+			return read ? 'Licensee' : 'Maintenance';
+		case 'productModule':
+		case 'licenseTemplate':
+			if (operation === 'renderPricingTable') return undefined;
+			return read ? 'Analytics' : 'Maintenance';
+		case 'licensee':
+			if (operation === 'list') return 'Analytics';
+			return ['get', 'validate', 'transfer'].includes(operation) ? 'Licensee' : 'Operation';
+		case 'license':
+			return read ? 'Licensee' : 'Operation';
+		case 'bundle':
+			if (read) return 'Analytics';
+			return ['create', 'update'].includes(operation) ? 'Maintenance' : 'Operation';
+		case 'token':
+			return operation === 'create' ? 'Licensee' : 'Admin';
+		case 'transaction':
+			if (operation === 'sendOrderConfirmation') return undefined;
+			return read ? 'Analytics' : 'Admin';
+		case 'paymentMethod':
+			return 'Admin';
+		case 'utility':
+			return 'Analytics';
+		default:
+			return undefined;
+	}
 }
 
 /** Shown under each operation, and read by AI agents picking one. */
@@ -82,6 +131,10 @@ function describeOperation(resource: string, operation: string): string {
 		'licensee:transfer': 'Move the licenses of another licensee to this one',
 		'bundle:obtain': 'Create the licenses of a bundle for a licensee',
 		'token:create': 'Create a shop link, an API key or another token',
+		'product:resolveDiscount': 'Find the discount a promo code gives',
+		'productModule:renderPricingTable': 'Get the HTML pricing table of a PricingTable module',
+		'transaction:sendOrderConfirmation': 'E-mail the order confirmation of a transaction',
+		'report:get': 'Get the data of a chart report',
 	};
 	const generic: Record<string, string> = {
 		create: `Create a new ${object}`,
@@ -90,10 +143,13 @@ function describeOperation(resource: string, operation: string): string {
 		list: `List ${object}s, with optional filters`,
 		update: `Change fields of a ${object}`,
 		listCountries: 'List countries with their VAT rates',
+		listCurrencies: 'List the supported currencies',
 		listLicenseTypes: 'List the license types NetLicensing supports',
 		listLicensingModels: 'List the licensing models NetLicensing supports',
 	};
-	return special[`${resource}:${operation}`] ?? generic[operation];
+	const text = special[`${resource}:${operation}`] ?? generic[operation];
+	const role = requiredRole(resource, operation);
+	return role ? `${text}. API key role: ${role} or higher.` : text;
 }
 
 const resourceOptions: INodePropertyOptions[] = Object.keys(OPERATIONS)
@@ -124,7 +180,7 @@ const operationProperties: INodeProperties[] = Object.entries(OPERATIONS).map(
 
 // One "Number" field per resource, so each is labelled after what it identifies.
 const numberProperties: INodeProperties[] = Object.keys(OPERATIONS)
-	.filter((resource) => resource !== 'utility')
+	.filter((resource) => resource !== 'utility' && resource !== 'report')
 	.map((resource) => {
 		const label = resource === 'token' ? 'Token' : RESOURCE_LABELS[resource].replace(/ \(.*\)/, '');
 		return {
@@ -142,6 +198,9 @@ const numberProperties: INodeProperties[] = Object.keys(OPERATIONS)
 						'delete',
 						'get',
 						'obtain',
+						'renderPricingTable',
+						'resolveDiscount',
+						'sendOrderConfirmation',
 						'transfer',
 						'update',
 						'validate',
@@ -220,6 +279,34 @@ const customFilters: INodeProperties = {
 	options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
 };
 
+const sortFields: INodeProperties[] = [
+	{
+		displayName: 'Sort By',
+		name: 'sortorder',
+		type: 'string',
+		default: 'number',
+		description: 'Property to sort by',
+	},
+	{
+		displayName: 'Sort Direction',
+		name: 'sortdirection',
+		type: 'options',
+		options: [
+			{ name: 'Ascending', value: 'ASC' },
+			{ name: 'Descending', value: 'DESC' },
+		],
+		default: 'ASC',
+	},
+];
+
+const shopOnly: INodeProperties = {
+	displayName: 'Shop Only',
+	name: 'shopOnly',
+	type: 'boolean',
+	default: false,
+	description: 'Whether to return only transactions made in the NetLicensing Shop',
+};
+
 const filterProperties: INodeProperties[] = Object.keys(OPERATIONS)
 	.filter((resource) => OPERATIONS[resource].includes('list'))
 	.map((resource) => ({
@@ -229,9 +316,12 @@ const filterProperties: INodeProperties[] = Object.keys(OPERATIONS)
 		placeholder: 'Add Filter',
 		default: {},
 		displayOptions: { show: { resource: [resource], operation: ['list'] } },
-		options: SCOPE_FILTERS[resource]
-			? [customFilters, SCOPE_FILTERS[resource]]
-			: [customFilters],
+		options: [
+			customFilters,
+			...(SCOPE_FILTERS[resource] ? [SCOPE_FILTERS[resource]] : []),
+			// Transactions are always sorted newest first.
+			...(resource === 'transaction' ? [shopOnly] : sortFields),
+		].sort((a, b) => a.displayName.localeCompare(b.displayName)),
 	}));
 
 async function loadOptionsFor(
@@ -289,12 +379,80 @@ export class NetLicensing implements INodeType {
 			},
 			...entityFields,
 			{
+				displayName: 'Report Name or ID',
+				name: 'reportName',
+				type: 'options',
+				options: [
+					{ name: 'Licenses and Revenue per Day', value: 'licenses-revenue-day' },
+					{ name: 'Requests per Day', value: 'requests-day' },
+					{ name: 'Revenue per License Type', value: 'revenue-license-type' },
+				],
+				default: 'requests-day',
+				required: true,
+				displayOptions: { show: { resource: ['report'], operation: ['get'] } },
+			},
+			{
+				displayName: 'Report Filters',
+				name: 'reportFilters',
+				type: 'fixedCollection',
+				typeOptions: { multipleValues: true },
+				placeholder: 'Add Filter',
+				default: {},
+				description: 'Such as start, end and unit',
+				displayOptions: { show: { resource: ['report'], operation: ['get'] } },
+				options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
+			},
+			{
+				displayName: 'Promo Code',
+				name: 'promoCode',
+				type: 'string',
+				default: '',
+				required: true,
+				displayOptions: { show: { resource: ['product'], operation: ['resolveDiscount'] } },
+			},
+			{
+				displayName: 'Options',
+				name: 'resolveOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['product'], operation: ['resolveDiscount'] } },
+				options: [
+					{
+						displayName: 'Cart Total',
+						name: 'cartTotal',
+						type: 'string',
+						default: '',
+						placeholder: '49.90',
+						description: 'Some discounts apply only from a minimum cart total',
+					},
+				],
+			},
+			{
+				displayName: 'Options',
+				name: 'obtainOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['bundle'], operation: ['obtain'] } },
+				options: [
+					{
+						displayName: 'Transaction Number',
+						name: 'transactionNumber',
+						type: 'string',
+						default: '',
+						description: 'Existing transaction to link the licenses to',
+					},
+				],
+			},
+			{
 				displayName: 'Source Licensee Number',
 				name: 'sourceLicenseeNumber',
 				type: 'string',
 				default: '',
 				required: true,
-				description: 'Licensee whose licenses are transferred to the licensee above',
+				description:
+					'Licensee whose licenses move to the one above. It must be marked for transfer and belong to the same product.',
 				displayOptions: { show: { resource: ['licensee'], operation: ['transfer'] } },
 			},
 			{
@@ -312,7 +470,7 @@ export class NetLicensing implements INodeType {
 				type: 'collection',
 				placeholder: 'Add Option',
 				default: {},
-				displayOptions: { show: { operation: ['delete'] } },
+				displayOptions: { show: { resource: CASCADING, operation: ['delete'] } },
 				options: [
 					{
 						displayName: 'Force Cascade',
@@ -350,11 +508,28 @@ export class NetLicensing implements INodeType {
 				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
 				options: [
 					{
+						displayName: 'Custom Properties',
+						name: 'customProperties',
+						type: 'fixedCollection',
+						typeOptions: { multipleValues: true },
+						placeholder: 'Add Property',
+						default: {},
+						description: 'Stored on the licensee if this call creates it',
+						options: [{ displayName: 'Property', name: 'property', values: nameValueValues }],
+					},
+					{
 						displayName: 'Dry Run',
 						name: 'dryRun',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to validate without consuming quota, credits or sessions',
+						description: 'Whether to validate without saving any changes',
+					},
+					{
+						displayName: 'For Offline Use',
+						name: 'forOfflineUse',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to prepare the response for offline validation',
 					},
 					{
 						displayName: 'Licensee Name',
@@ -387,7 +562,8 @@ export class NetLicensing implements INodeType {
 				typeOptions: { multipleValues: true },
 				placeholder: 'Add Parameter',
 				default: {},
-				description: 'Per-module validation parameters, such as sessionId or usedQuantity',
+				description:
+					'Input some licensing models need. Floating: Session ID and Action. Node-Locked: Node Secret. Pay-per-Use: Used or Reserve Quantity.',
 				displayOptions: { show: { resource: ['licensee'], operation: ['validate'] } },
 				options: [
 					{
@@ -395,7 +571,21 @@ export class NetLicensing implements INodeType {
 						name: 'parameter',
 						values: [
 							{ displayName: 'Module Number', name: 'moduleNumber', type: 'string', default: '' },
-							...nameValueValues,
+							{
+								displayName: 'Parameter Name or ID',
+								name: 'name',
+								type: 'options',
+								options: [
+									{ name: 'Action (Floating: checkOut or checkIn)', value: 'action' },
+									{ name: 'Max Checkout Validity (Floating, Seconds)', value: 'maxCheckoutValidity' },
+									{ name: 'Node Secret (Node-Locked)', value: 'nodeSecret' },
+									{ name: 'Reserve Quantity (Pay-per-Use)', value: 'reserveQuantity' },
+									{ name: 'Session ID (Floating)', value: 'sessionId' },
+									{ name: 'Used Quantity (Pay-per-Use)', value: 'usedQuantity' },
+								],
+								default: 'sessionId',
+							},
+							{ displayName: 'Value', name: 'value', type: 'string', default: '' },
 						],
 					},
 				],
@@ -435,7 +625,9 @@ export class NetLicensing implements INodeType {
 				const str = (name: string) => (this.getNodeParameter(name, i, '') as string) || undefined;
 				const push = (entry: unknown) =>
 					returnData.push({
-						json: entry as IDataObject,
+						json: (resource === 'notification'
+							? redactSecret(entry as Record<string, unknown>)
+							: entry) as IDataObject,
 						pairedItem: { item: i },
 					});
 				const entries = <T>(name: string, key: string) =>
@@ -470,8 +662,12 @@ export class NetLicensing implements INodeType {
 				}
 
 				const options = (name: string) =>
-					this.getNodeParameter(name, i, {}) as Record<string, string | boolean | undefined>;
+					this.getNodeParameter(name, i, {}) as Record<string, unknown>;
 				const validate = options('validateOptions');
+				const custom = buildProperties('validate', resource, {
+					customProperties: validate.customProperties,
+				});
+				if (operation === 'validate') properties = custom;
 				const params: OperationParams = {
 					number: str('number'),
 					parentNumber: str('parentNumber'),
@@ -484,6 +680,16 @@ export class NetLicensing implements INodeType {
 					licenseeName: validate.licenseeName as string | undefined,
 					licenseeSecret: validate.licenseeSecret as string | undefined,
 					dryRun: validate.dryRun as boolean | undefined,
+					forOfflineUse: validate.forOfflineUse as boolean | undefined,
+					transactionNumber: options('obtainOptions').transactionNumber as string | undefined,
+					promoCode: str('promoCode'),
+					cartTotal: options('resolveOptions').cartTotal as string | undefined,
+					reportName: str('reportName'),
+					filter: Object.fromEntries(
+						entries<{ name: string; value: string }>('reportFilters', 'filter')
+							.filter((entry) => entry.name)
+							.map((entry) => [entry.name, entry.value]),
+					),
 					moduleParameters: groupModuleParameters(entries('moduleParameters', 'parameter')),
 				};
 				const result = await executeOperation(send, resource, operation, params);

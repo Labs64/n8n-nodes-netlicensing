@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import payloads from './fixtures/notification-payloads.json';
 
 const created: Array<{ endpoint: string }> = [];
 const deleted: string[] = [];
@@ -8,7 +9,24 @@ import { NetLicensingTrigger } from '../nodes/NetLicensingTrigger/NetLicensingTr
 const trigger = new NetLicensingTrigger();
 const hooks = trigger.webhookMethods.default;
 
-function hookContext(staticData: Record<string, unknown>) {
+/** What the fake server holds; a test edits or removes it. */
+let stored: Record<string, string> | undefined;
+let returnNumber = true;
+
+function hookContext(staticData: Record<string, unknown>, events = ['LICENSE_CREATED']) {
+	const reply = (statusCode: number, values?: Record<string, string>) => ({
+		statusCode,
+		body: values && {
+			items: {
+				item: [
+					{
+						type: 'Notification',
+						property: Object.entries(values).map(([name, value]) => ({ name, value })),
+					},
+				],
+			},
+		},
+	});
 	return {
 		getCredentials: async () => ({ baseUrl: 'https://api.example', apiKey: 'test' }),
 		helpers: {
@@ -16,13 +34,18 @@ function hookContext(staticData: Record<string, unknown>) {
 				_credential: string,
 				options: { method: string; url: string; body?: string },
 			) => {
-				if (options.method === 'DELETE') deleted.push(options.url.split('/').pop()!);
-				else created.push(Object.fromEntries(new URLSearchParams(options.body)) as never);
-				const property = [{ name: 'number', value: 'N1' }];
-				return { statusCode: 200, body: { items: { item: [{ type: 'Notification', property }] } } };
+				if (options.method === 'DELETE') {
+					deleted.push(options.url.split('/').pop()!);
+					return reply(204);
+				}
+				if (options.method === 'GET') return stored ? reply(200, stored) : reply(400);
+				stored = Object.fromEntries(new URLSearchParams(options.body));
+				created.push(stored as never);
+				return reply(200, returnNumber ? { number: 'N1' } : {});
 			},
 		},
-		getNodeParameter: () => ['LICENSE_CREATED'],
+		getNode: () => ({ name: 'NetLicensing Trigger' }),
+		getNodeParameter: () => events,
 		getNodeWebhookUrl: () => 'https://n8n.example/webhook/abc',
 		getWorkflow: () => ({ id: 'w1' }),
 		getWorkflowStaticData: () => staticData,
@@ -73,5 +96,78 @@ describe('NetLicensing Trigger secret', () => {
 	it('accepts the right secret and keeps it out of the output', async () => {
 		const { response } = await receive('s3cret', { secret: 's3cret' });
 		expect(response.workflowData![0][0].json.query).toEqual({ other: '1' });
+	});
+});
+
+describe('NetLicensing Trigger events', () => {
+	const deliver = async (body: object) => {
+		const response = await trigger.webhook.call({
+			getBodyData: () => body,
+			getHeaderData: () => ({}),
+			getQueryData: () => ({ secret: 's' }),
+			getNodeParameter: () => ['LICENSE_CREATED'],
+			getWorkflowStaticData: () => ({ secret: 's' }),
+		} as never);
+		return response.workflowData![0];
+	};
+	const standard = (name: string) => ({ origin: 'Notification', entities: { Event: [{ name }] } });
+
+	it('asks for the standard payload', async () => {
+		await hooks.create.call(hookContext({}));
+		expect(created.at(-1)).toMatchObject({ payload: '{$}' });
+	});
+
+	it('filters by the event of the standard payload', async () => {
+		expect(await deliver(standard('LICENSEE_CREATED'))).toEqual([]);
+		const [passed] = await deliver(standard('LICENSE_CREATED'));
+		expect(passed.json.event).toBe('LICENSE_CREATED');
+	});
+
+	it('passes a custom payload whose event field is not a name', async () => {
+		expect(await deliver({ event: { any: 'thing' } })).toHaveLength(1);
+	});
+});
+
+describe('NetLicensing Trigger registration', () => {
+	const register = async () => {
+		const data: Record<string, unknown> = {};
+		await hooks.create.call(hookContext(data));
+		return data;
+	};
+
+	it('fails activation when no notification number comes back', async () => {
+		returnNumber = false;
+		const data: Record<string, unknown> = {};
+		await expect(hooks.create.call(hookContext(data))).rejects.toThrow('not registered');
+		expect(data).toEqual({});
+		returnNumber = true;
+	});
+
+	it.each([
+		['was deleted', () => (stored = undefined)],
+		['was deactivated', () => (stored!.active = 'false')],
+		['points elsewhere', () => (stored!.endpoint = 'https://other.example')],
+		['has another payload', () => (stored!.payload = 'x')],
+	])('registers again when the notification %s', async (_what, change) => {
+		const data = await register();
+		change();
+		expect(await hooks.checkExists.call(hookContext(data))).toBe(false);
+	});
+
+	it('registers again when the selected events change', async () => {
+		const data = await register();
+		const context = hookContext(data, ['LICENSEE_CREATED']);
+		expect(await hooks.checkExists.call(context)).toBe(false);
+	});
+
+	it.each(Object.entries(payloads))('passes the documented %s payload', async (name, body) => {
+		const response = await trigger.webhook.call({
+			getBodyData: () => body,
+			getHeaderData: () => ({}),
+			getQueryData: () => ({ secret: 's' }),
+			getNodeParameter: () => [name],
+			getWorkflowStaticData: () => ({ secret: 's' }),
+		} as never);
+		expect(response.workflowData![0][0].json.event).toBe(name);
 	});
 });

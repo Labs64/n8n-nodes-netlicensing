@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from 'vitest';
+import { redactSecret, toParams } from '../nodes/NetLicensing/api';
+import { createSend } from '../nodes/NetLicensing/transport';
+
+async function setup(statuses: number[], credentials: object = {}) {
+	const request = vi.fn(async () => ({
+		statusCode: statuses.shift() ?? 200,
+		headers: { 'retry-after': '0' },
+	}));
+	const send = await createSend({
+		getNode: () => ({ name: 'NetLicensing' }),
+		getCredentials: async () => ({ baseUrl: 'https://api.example', ...credentials }),
+		helpers: { httpRequestWithAuthentication: request },
+	} as never);
+	return { send, request };
+}
+
+describe('retries', () => {
+	it.each([
+		['GET', 429, 2],
+		['POST', 429, 2],
+		['GET', 503, 2],
+		['POST', 503, 1],
+		['DELETE', 503, 1],
+		['GET', 400, 1],
+	] as const)('%s after HTTP %i sends %i request(s)', async (method, status, calls) => {
+		const { send, request } = await setup([status]);
+		await send({ method, path: 'product', params: {} });
+		expect(request).toHaveBeenCalledTimes(calls);
+	});
+
+	it('gives up after three attempts', async () => {
+		const { send, request } = await setup([429, 429, 429, 429]);
+		expect((await send({ method: 'GET', path: 'product', params: {} })).status).toBe(429);
+		expect(request).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe('safety', () => {
+	it('refuses http unless the credential allows it', async () => {
+		await expect(setup([], { baseUrl: 'http://agent:8080' })).rejects.toThrow('unencrypted');
+		await expect(
+			setup([], { baseUrl: 'http://agent:8080', allowHttp: true }),
+		).resolves.toBeDefined();
+	});
+
+	it('hides the secret of webhooks registered by the trigger only', () => {
+		const endpoint = 'https://n8n.example/h?secret=abc&x=1';
+		expect(redactSecret({ name: 'n8n w1', endpoint }).endpoint).toBe(
+			'https://n8n.example/h?secret=***&x=1',
+		);
+		expect(redactSecret({ name: 'CRM', endpoint }).endpoint).toBe(endpoint);
+	});
+
+	it('sends an object value as JSON', () => {
+		expect(toParams({ meta: { a: 1 } })).toEqual({ meta: '{"a":1}' });
+	});
+});
