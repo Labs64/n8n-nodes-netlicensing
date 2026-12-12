@@ -12,6 +12,7 @@ import {
 	type JsonObject,
 } from 'n8n-workflow';
 import {
+	buildFilter,
 	buildProperties,
 	executeOperation,
 	groupModuleParameters,
@@ -174,6 +175,65 @@ const nameValueValues: INodeProperties[] = [
 	{ displayName: 'Value', name: 'value', type: 'string', default: '' },
 ];
 
+const fromList = (displayName: string, name: string, method: string): INodeProperties => ({
+	displayName,
+	name,
+	type: 'options',
+	typeOptions: { loadOptionsMethod: method },
+	default: '',
+	description:
+		'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+});
+
+/** Filters the API supports besides paging and sorting. */
+const SCOPE_FILTERS: Record<string, INodeProperties> = {
+	licensee: fromList('Product Name or ID', 'productNumber', 'getProducts'),
+	productModule: fromList('Product Name or ID', 'productNumber', 'getProducts'),
+	licenseTemplate: fromList(
+		'Product Module Name or ID',
+		'productModuleNumber',
+		'getProductModules',
+	),
+	license: fromList('Licensee Name or ID', 'licenseeNumber', 'getLicensees'),
+	transaction: fromList('Licensee Name or ID', 'licenseeNumber', 'getLicensees'),
+	token: {
+		displayName: 'Token Type',
+		name: 'tokenType',
+		type: 'options',
+		options: [
+			{ name: 'Action', value: 'ACTION' },
+			{ name: 'API Key', value: 'APIKEY' },
+			{ name: 'Default', value: 'DEFAULT' },
+			{ name: 'Shop', value: 'SHOP' },
+		],
+		default: 'SHOP',
+	},
+};
+
+const customFilters: INodeProperties = {
+	displayName: 'Custom Filters',
+	name: 'customFilters',
+	type: 'fixedCollection',
+	typeOptions: { multipleValues: true },
+	placeholder: 'Add Filter',
+	default: {},
+	options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
+};
+
+const filterProperties: INodeProperties[] = Object.keys(OPERATIONS)
+	.filter((resource) => OPERATIONS[resource].includes('list'))
+	.map((resource) => ({
+		displayName: 'Filters',
+		name: 'filters',
+		type: 'collection',
+		placeholder: 'Add Filter',
+		default: {},
+		displayOptions: { show: { resource: [resource], operation: ['list'] } },
+		options: SCOPE_FILTERS[resource]
+			? [customFilters, SCOPE_FILTERS[resource]]
+			: [customFilters],
+	}));
+
 async function loadOptionsFor(
 	this: ILoadOptionsFunctions,
 	resource: string,
@@ -280,16 +340,7 @@ export class NetLicensing implements INodeType {
 				description: 'Max number of results to return',
 				displayOptions: { show: { operation: LIST_OPERATIONS, returnAll: [false] } },
 			},
-			{
-				displayName: 'Filters',
-				name: 'filters',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true },
-				placeholder: 'Add Filter',
-				default: {},
-				displayOptions: { show: { operation: ['list'] } },
-				options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
-			},
+			...filterProperties,
 			{
 				displayName: 'Options',
 				name: 'validateOptions',
@@ -391,10 +442,8 @@ export class NetLicensing implements INodeType {
 					((this.getNodeParameter(name, i, {}) as Record<string, T[]>)[key] ?? []) as T[];
 
 				if (LIST_OPERATIONS.includes(operation)) {
-					const filter = Object.fromEntries(
-						entries<{ name: string; value: string }>('filters', 'filter')
-							.filter((f) => f.name)
-							.map((f) => [f.name, f.value]),
+					const filter = buildFilter(
+						this.getNodeParameter('filters', i, {}) as Record<string, unknown>,
 					);
 					const limit = (this.getNodeParameter('returnAll', i, false) as boolean)
 						? Infinity
