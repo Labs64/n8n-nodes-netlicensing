@@ -4,7 +4,7 @@
 
 Official n8n community node, built for [Labs64 NetLicensing](https://netlicensing.io).
 
-[![CI](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/ci.yml)
+[![CI](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/n8n-netlicensing-ci.yml/badge.svg?branch=master)](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/n8n-netlicensing-ci.yml)
 [![npm](https://img.shields.io/npm/v/@labs64/n8n-nodes-netlicensing)](https://www.npmjs.com/package/@labs64/n8n-nodes-netlicensing)
 [![Downloads](https://img.shields.io/npm/dm/@labs64/n8n-nodes-netlicensing)](https://www.npmjs.com/package/@labs64/n8n-nodes-netlicensing)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Labs64/n8n-nodes-netlicensing/blob/master/LICENSE)
@@ -121,7 +121,7 @@ Built with n8n's community node API version 1. Developed against Node.js 22 and 
 | [Licensing models](https://netlicensing.io/wiki/licensing-models) | Try & Buy, Subscription, Floating, Node-Locked and more |
 | [Security](https://netlicensing.io/wiki/security) | API keys and roles |
 | [REST API](https://netlicensing.io/wiki/restful-api) | every operation and field |
-| [Changelog](CHANGELOG.md) | what changed in each version |
+| [Releases](https://github.com/Labs64/n8n-nodes-netlicensing/releases) | what changed in each version |
 | [Contributing](CONTRIBUTING.md) | building, testing and releasing this node |
 
 Found a bug or missing something? [Open an issue](https://github.com/Labs64/n8n-nodes-netlicensing/issues). Pull requests are welcome.

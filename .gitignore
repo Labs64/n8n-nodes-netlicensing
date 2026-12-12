@@ -32,7 +32,8 @@ Thumbs.db
 *.swp
 
 # AI assistant local state
-.claude/
+.claude/*
+!.claude/skills/
 CLAUDE.local.md
 .mcp.json
 .superpowers/
@@ -42,6 +43,5 @@ graphify-out/
 _external_sample_*/
 
 # AI assistants
-.claude/
 .graphify/
 .superpowers/

@@ -1,0 +1,112 @@
+name: n8n Node - Release
+
+# Publishes the version to npm with provenance, then commits the version bump,
+# creates the tag and the GitHub release. Start it by hand on master. After the
+# run, edit the generated release notes into "New", "Fixed" and "Behaviour
+# change", or pass the notes in `release_notes`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.2.0) or bump type (patch, minor, major)'
+        required: true
+        default: 'patch'
+      release_notes:
+        description: 'Release notes in the sections New, Fixed, Behaviour change. Blank: generated from the pull requests'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/n8n-netlicensing-ci.yml
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      # inputs reach the scripts through the environment, never through ${{ }} in the script text
+      VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org/
+
+      - name: Validate version input
+        run: |
+          if echo "$VERSION_INPUT" | grep -Pq '^(patch|minor|major)$'; then
+            echo "Bump type: $VERSION_INPUT"
+          elif echo "$VERSION_INPUT" | grep -Pq '^\d+\.\d+\.\d+(-[\w.]+)?(\+[\w.]+)?$'; then
+            echo "Explicit version: $VERSION_INPUT"
+          else
+            echo "'$VERSION_INPUT' is neither a bump type (patch/minor/major) nor valid semver"
+            exit 1
+          fi
+
+      - name: Check version not already tagged
+        run: |
+          if echo "$VERSION_INPUT" | grep -Pq '^\d+'; then
+            if git ls-remote --tags origin | grep -q "refs/tags/${VERSION_INPUT}$"; then
+              echo "Tag ${VERSION_INPUT} already exists"
+              exit 1
+            fi
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set the version
+        id: bump
+        run: |
+          npm version "$VERSION_INPUT" --no-git-tag-version --allow-same-version
+          echo "new_version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Build distribution
+        run: npm run build
+
+      # Trusted publishing needs npm 11.5.1 or newer; pinned so that a new npm cannot change the release
+      - name: Update npm
+        run: npm install -g npm@11.6.2
+
+      # Publish first: a failed publish leaves no tag behind.
+      # NPM_TOKEN is only needed for the first release, before the trusted publisher exists.
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Commit, tag and push
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR@users.noreply.github.com"
+          git add package.json package-lock.json
+          git diff --cached --quiet || git commit -m "Release $NEW_VERSION"
+          git tag "$NEW_VERSION"
+          git push origin HEAD "$NEW_VERSION"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.bump.outputs.new_version }}
+          name: ${{ steps.bump.outputs.new_version }}
+          body: ${{ inputs.release_notes }}
+          generate_release_notes: ${{ inputs.release_notes == '' }}

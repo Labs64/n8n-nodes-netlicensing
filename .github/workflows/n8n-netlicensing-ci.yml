@@ -1,0 +1,106 @@
+name: n8n Node - CI
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md' # Skip CI when only docs change
+  pull_request:
+    branches: [master]
+  workflow_call:
+
+# Cancel in-progress CI runs if new commits are pushed to the same PR/branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and typecheck
+        if: matrix.node-version == 24
+        run: npm run lint:typecheck
+
+      - name: Check outdated dependencies
+        if: matrix.node-version == 24
+        run: npm outdated || true
+
+      - name: Run tests
+        if: matrix.node-version != 24
+        run: npm test
+
+      # Same tests, with the coverage gate (90% of the lines)
+      - name: Run tests with the coverage gate
+        if: matrix.node-version == 24
+        run: npm run test:coverage
+
+      - name: Build distribution
+        run: npm run build
+
+      # Load every file n8n is told to load, so a wrong path fails the build
+      - name: Verify package entry points
+        run: node -e "const { n8n } = require('./package.json'); for (const file of [...n8n.nodes, ...n8n.credentials]) require('./' + file)"
+
+      - name: Run n8n's verification scanner
+        if: matrix.node-version == 24
+        run: npm run scan
+
+  # One check for branch protection. The matrix jobs report "build (<version>)",
+  # which changes with every Node update.
+  build-result:
+    name: build
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every build passed
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: test "$RESULT" = success
+
+  demo:
+    name: Demo against the live demo account
+    needs: build
+    runs-on: ubuntu-latest
+    # the demo account is shared: one demo run at a time
+    concurrency: netlicensing-n8n-demo
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Creates and deletes entities on the public demo account; fails if a cleanup fails
+      - name: Run the demo
+        run: npm run demo
