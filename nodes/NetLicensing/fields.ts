@@ -149,7 +149,9 @@ const templateFields = [
 	timeVolume,
 	timeVolumePeriod,
 ];
+const transactionNumber = text('Transaction Number', 'transactionNumber');
 const licenseFields = [
+	transactionNumber,
 	currency,
 	hidden,
 	name,

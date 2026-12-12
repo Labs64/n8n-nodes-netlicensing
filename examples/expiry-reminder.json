@@ -47,8 +47,10 @@
         "resource": "licensee",
         "operation": "validate",
         "number": "={{$json.number}}",
-        "dryRun": true,
-        "moduleParameters": {}
+        "moduleParameters": {},
+        "validateOptions": {
+          "dryRun": true
+        }
       },
       "id": "c",
       "name": "Validate Licensee",

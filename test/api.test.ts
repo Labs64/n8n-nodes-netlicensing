@@ -1,0 +1,200 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+	buildProperties,
+	executeOperation,
+	groupModuleParameters,
+	listItems,
+	OPERATIONS,
+	type ApiRequest,
+	type Send,
+} from '../nodes/NetLicensing/api';
+
+const item = (type: string, values: Record<string, string>) => ({
+	type,
+	property: Object.entries(values).map(([name, value]) => ({ name, value })),
+});
+
+const server = (body: unknown = {}, status = 200) =>
+	vi.fn<Send>(async () => ({ status, body }));
+
+describe('request format', () => {
+	it.each([
+		['licensee', 'productNumber'],
+		['productModule', 'productNumber'],
+		['licenseTemplate', 'productModuleNumber'],
+		['license', 'licenseeNumber'],
+	])('sends the parent of %s as %s', async (resource, param) => {
+		const send = server();
+		await executeOperation(send, resource, 'create', { parentNumber: 'P1' });
+		expect(send.mock.calls[0][0].params).toEqual({ [param]: 'P1' });
+	});
+
+	it('posts an update to the escaped entity path', async () => {
+		const send = server();
+		await executeOperation(send, 'productModule', 'update', {
+			number: 'a/b c',
+			properties: { active: false, price: 5 },
+		});
+		expect(send).toHaveBeenCalledWith({
+			method: 'POST',
+			path: 'productmodule/a%2Fb%20c',
+			params: { active: 'false', price: '5' },
+		});
+	});
+
+	it('sends arrays comma-separated and transaction dates in lower case', async () => {
+		const send = server();
+		await executeOperation(send, 'transaction', 'create', {
+			properties: { dateClosed: '2026-12-12', events: ['A', 'B'] },
+		});
+		expect(send.mock.calls[0][0].params).toEqual({ dateclosed: '2026-12-12', events: 'A,B' });
+	});
+
+	it('numbers module validation parameters and reads the results', async () => {
+		const send = server({
+			ttl: '2026-12-13T00:00:00Z',
+			items: { item: [item('ProductModuleValidation', { productModuleNumber: 'M1', valid: 'true' })] },
+		});
+		const result = await executeOperation(send, 'licensee', 'validate', {
+			number: 'C1',
+			dryRun: true,
+			licenseeName: 'Acme',
+			moduleParameters: { M1: { sessionId: 's' }, M2: { usedQuantity: '10' } },
+		});
+		expect(send.mock.calls[0][0]).toEqual({
+			method: 'POST',
+			path: 'licensee/C1/validate',
+			params: {
+				licenseeName: 'Acme',
+				dryRun: 'true',
+				productModuleNumber0: 'M1',
+				sessionId0: 's',
+				productModuleNumber1: 'M2',
+				usedQuantity1: '10',
+			},
+		});
+		expect(result).toEqual({
+			ttl: '2026-12-13T00:00:00Z',
+			validations: { M1: { productModuleNumber: 'M1', valid: true } },
+		});
+	});
+
+	it.each([
+		['licensee', 'transfer', 'licensee/N/transfer', { sourceLicenseeNumber: 'S' }],
+		['bundle', 'obtain', 'bundle/N/obtain', { licenseeNumber: 'S' }],
+	])('%s %s', async (resource, operation, path, params) => {
+		const send = server();
+		await executeOperation(send, resource, operation, { number: 'N', ...params });
+		expect(send).toHaveBeenCalledWith({ method: 'POST', path, params });
+	});
+
+	it('rejects unknown, unsupported and incomplete operations', async () => {
+		const send = server();
+		await expect(executeOperation(send, 'nope', 'get', {})).rejects.toThrow('Unknown resource');
+		await expect(executeOperation(send, 'token', 'update', {})).rejects.toThrow('not supported');
+		await expect(executeOperation(send, 'licensee', 'create', {})).rejects.toThrow('productNumber');
+		await expect(executeOperation(send, 'product', 'get', {})).rejects.toThrow('number');
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('covers 11 resources and 52 operations', () => {
+		expect(Object.keys(OPERATIONS)).toHaveLength(11);
+		expect(Object.values(OPERATIONS).flat()).toHaveLength(52);
+	});
+});
+
+describe('responses', () => {
+	it('converts known value types and keeps identifiers as text', async () => {
+		const send = server({
+			items: {
+				item: [
+					item('License', {
+						number: '007',
+						price: '9.50',
+						hidden: 'false',
+						datecreated: '2026-12-12',
+					}),
+				],
+			},
+		});
+		expect(await executeOperation(send, 'license', 'get', { number: '007' })).toEqual({
+			number: '007',
+			price: 9.5,
+			hidden: false,
+			dateCreated: '2026-12-12',
+		});
+	});
+
+	it('reports the NetLicensing message and status', async () => {
+		const infos = [{ type: 'ERROR', value: 'Licensee not found' }];
+		const send = server(JSON.stringify({ infos: { info: infos } }), 400);
+		await expect(executeOperation(send, 'licensee', 'get', { number: 'x' })).rejects.toMatchObject({
+			message: 'Licensee not found',
+			status: 400,
+			infos,
+		});
+	});
+
+	it('fails on an HTTP status without a message', async () => {
+		await expect(
+			executeOperation(server('<html>', 502), 'product', 'get', { number: 'x' }),
+		).rejects.toThrow('HTTP 502');
+	});
+});
+
+describe('parameter helpers', () => {
+	it('merges typed fields with custom properties, typed fields win', () => {
+		expect(
+			buildProperties('create', 'product', {
+				name: 'Demo',
+				licenseeAutoCreate: false,
+				customProperties: { property: [{ name: 'tier', value: 'gold' }, { name: 'name', value: 'x' }] },
+			}),
+		).toEqual({ active: true, name: 'Demo', licenseeAutoCreate: false, tier: 'gold' });
+	});
+
+	it('does not force active on update and splits bundle template numbers', () => {
+		expect(buildProperties('update', 'bundle', { licenseTemplateNumbers: 'T1, T2' })).toEqual({
+			licenseTemplateNumbers: ['T1', 'T2'],
+		});
+	});
+
+	it('groups module validation parameters by module', () => {
+		expect(
+			groupModuleParameters([
+				{ moduleNumber: 'M1', name: 'action', value: 'checkOut' },
+				{ moduleNumber: 'M1', name: 'sessionId', value: 's1' },
+			]),
+		).toEqual({ M1: { action: 'checkOut', sessionId: 's1' } });
+	});
+});
+
+describe('listItems', () => {
+	const paged = () =>
+		vi.fn(async ({ params }: ApiRequest) => {
+			const page = Number(/page=(\d+)/.exec(params.filter)![1]);
+			return {
+				status: 200,
+				body: { items: { totalpages: '3', item: [item('Product', { number: `${page}` })] } },
+			};
+		});
+
+	it('follows every page when no limit is given', async () => {
+		const send = paged();
+		expect(await listItems(send, 'product', 'list', {})).toHaveLength(3);
+		expect(send).toHaveBeenCalledTimes(3);
+	});
+
+	it('stops at the limit and keeps user filters', async () => {
+		const send = paged();
+		expect(await listItems(send, 'product', 'list', { active: 'true' }, 2)).toHaveLength(2);
+		expect(send.mock.calls[0][0].params.filter).toBe('active=true;page=0;items=100');
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads utility lists without paging', async () => {
+		const send = server({ items: { item: [item('LicenseType', { name: 'FEATURE' })] } });
+		expect(await listItems(send, 'utility', 'listLicenseTypes', {})).toEqual([{ name: 'FEATURE' }]);
+		expect(send).toHaveBeenCalledWith({ method: 'GET', path: 'utility/licenseTypes', params: {} });
+	});
+});
