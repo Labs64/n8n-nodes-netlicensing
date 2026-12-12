@@ -6,7 +6,7 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			include: ['nodes/**/*.ts', 'credentials/**/*.ts'],
-			reporter: ['text-summary', 'lcov'],
+			reporter: ['text-summary'],
 			thresholds: { lines: 90 },
 		},
 	},

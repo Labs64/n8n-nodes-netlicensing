@@ -44,7 +44,9 @@ export class NetLicensingApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: '={{$credentials.baseUrl}}',
-			url: '/utility/licensingModels',
+			// Every key role may list products, so validation-only keys pass too.
+			url: '/product',
+			qs: { filter: 'page=0;items=1' },
 		},
 	};
 }

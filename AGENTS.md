@@ -54,6 +54,10 @@ Skills with more detail are in `.claude/skills/`.
 
 ## Known traps
 
+- Add only what the REST API wiki or the OpenAPI spec documents.
+- `npm run demo` is the proof against the real service; extend it with each
+  new operation.
+
 - The API takes form-encoded POSTs and returns every value as a string;
   `api.ts` converts booleans and known numeric fields.
 - Transaction dates are `datecreated` and `dateclosed` on the wire.

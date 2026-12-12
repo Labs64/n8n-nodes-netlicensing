@@ -18,6 +18,13 @@ function secretMatches(received: unknown, expected: unknown): boolean {
 	return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** The standard payload's event, or a plain event field of a custom one. */
+function eventName(body: Record<string, unknown>): string | undefined {
+	const entities = body.entities as { Event?: Array<{ name?: unknown }> } | undefined;
+	const found = [entities?.Event?.[0]?.name, body.event, body.eventType, body.type];
+	return found.find((value): value is string => typeof value === 'string' && value !== '');
+}
+
 /**
  * Receives NetLicensing webhook notifications.
  *
@@ -25,10 +32,9 @@ function secretMatches(received: unknown, expected: unknown): boolean {
  * the endpoint URL; requests without that secret are rejected. A
  * Notification created by hand therefore does not work with this node.
  *
- * The exact webhook payload format is not verified against a live
- * account in this prototype, so the body is passed through unchanged and
- * event filtering only applies when the payload carries a recognizable
- * event field.
+ * It asks for the standard payload ("{$}"), which names the event in
+ * entities.Event[0].name. The body is passed through unchanged.
+ * https://netlicensing.io/wiki/notifications
  */
 export class NetLicensingTrigger implements INodeType {
 	description: INodeTypeDescription = {
@@ -64,7 +70,7 @@ export class NetLicensingTrigger implements INodeType {
 				],
 				default: ['LICENSE_CREATED'],
 				description:
-					'Events to react to. Filtering applies when the payload contains an event field; otherwise every received webhook starts the workflow.',
+					'Events to react to. NetLicensing needs a public HTTPS address to reach this workflow.',
 			},
 		],
 	};
@@ -95,6 +101,7 @@ export class NetLicensingTrigger implements INodeType {
 						protocol: 'WEBHOOK',
 						events,
 						endpoint: endpoint.toString(),
+						payload: '{$}',
 					},
 				})) as { number?: string };
 				if (result.number) {
@@ -125,11 +132,7 @@ export class NetLicensingTrigger implements INodeType {
 		const body = this.getBodyData() as Record<string, unknown>;
 		const headers = this.getHeaderData();
 		const wanted = this.getNodeParameter('events', []) as string[];
-		const eventValue =
-			(body.event as string) ||
-			(body.eventType as string) ||
-			(body.type as string) ||
-			undefined;
+		const eventValue = eventName(body);
 		if (eventValue && wanted.length > 0 && !wanted.includes(eventValue)) {
 			return { workflowData: [[]] };
 		}

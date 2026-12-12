@@ -3,6 +3,7 @@
  * Creates entities numbered N8N-DEMO-* and deletes them again. `npm run demo`.
  */
 import { afterAll, describe, expect, it } from 'vitest';
+import { NetLicensingApi } from '../credentials/NetLicensingApi.credentials';
 import { NetLicensing } from '../nodes/NetLicensing/NetLicensing.node';
 import { NetLicensingTrigger } from '../nodes/NetLicensingTrigger/NetLicensingTrigger.node';
 
@@ -27,7 +28,8 @@ async function httpRequestWithAuthentication(_credential: string, options: Optio
 		headers: { ...options.headers, Authorization: `Basic ${btoa('demo:demo')}` },
 	});
 	const text = await response.text();
-	return { statusCode: response.status, body: text ? JSON.parse(text) : undefined };
+	const json = response.headers.get('content-type')?.includes('json');
+	return { statusCode: response.status, body: text && json ? JSON.parse(text) : text };
 }
 
 const context = {
@@ -69,6 +71,7 @@ describe('demo account', () => {
 		getWorkflowStaticData: () => webhookData,
 	} as never;
 	let tokenNumber: string | undefined;
+	let bundleNumber: string | undefined;
 
 	afterAll(async () => {
 		const failures: unknown[] = [];
@@ -77,6 +80,9 @@ describe('demo account', () => {
 		await cleanUp(() => trigger.webhookMethods.default.delete.call(hook));
 		if (tokenNumber) {
 			await cleanUp(() => node({ resource: 'token', operation: 'delete', number: tokenNumber }));
+		}
+		if (bundleNumber) {
+			await cleanUp(() => node({ resource: 'bundle', operation: 'delete', number: bundleNumber }));
 		}
 		await cleanUp(() =>
 			node({
@@ -189,6 +195,125 @@ describe('demo account', () => {
 			number: webhookData.notificationNumber,
 		});
 		expect(notification.endpoint).toContain(`secret=${webhookData.secret}`);
+	});
+
+	it('covers discounts, aliases and custom properties', async () => {
+		await node({
+			resource: 'product',
+			operation: 'update',
+			number: id('P'),
+			updateFields: { discount: ['100.00;EUR;10%', '200.00;EUR;25.00'] },
+		});
+		const [product] = await node({ resource: 'product', operation: 'get', number: id('P') });
+		expect(product.discount).toHaveLength(2);
+
+		await node({
+			resource: 'productModule',
+			operation: 'create',
+			parentNumber: id('P'),
+			name: id('D'),
+			licensingModel: 'Discount',
+			additionalFields: { number: id('D') },
+		});
+		await node({
+			resource: 'licenseTemplate',
+			operation: 'create',
+			parentNumber: id('D'),
+			name: id('DT'),
+			licenseType: 'FEATURE',
+			additionalFields: {
+				number: id('DT'),
+				hidden: true,
+				promoCode: `P${run}`,
+				discountType: 'PERCENT',
+				discountAmount: 15,
+			},
+		});
+		const [discount] = await node({
+			resource: 'product',
+			operation: 'resolveDiscount',
+			number: id('P'),
+			promoCode: `P${run}`,
+			resolveOptions: { cartTotal: '50.00' },
+		});
+		expect(discount.number).toBe(id('DT'));
+	});
+
+	it('transfers licenses and obtains a bundle', async () => {
+		await node({
+			resource: 'licensee',
+			operation: 'create',
+			parentNumber: id('P'),
+			additionalFields: { number: id('C2'), aliases: id('ALIAS') },
+		});
+		await node({
+			resource: 'bundle',
+			operation: 'create',
+			name: id('B'),
+			licenseTemplateNumbers: id('T'),
+			additionalFields: { number: id('B') },
+		});
+		bundleNumber = id('B');
+		const licenses = await node({
+			resource: 'bundle',
+			operation: 'obtain',
+			number: id('B'),
+			licenseeNumber: id('C2'),
+		});
+		expect(licenses).toHaveLength(1);
+		await node({
+			resource: 'licensee',
+			operation: 'update',
+			number: id('C2'),
+			updateFields: { markedForTransfer: true },
+		});
+		const [transfer] = await node({
+			resource: 'licensee',
+			operation: 'transfer',
+			number: id('C'),
+			sourceLicenseeNumber: id('C2'),
+		});
+		expect(transfer.success).toBe(true);
+	});
+
+	it('sorts, and reads currencies, a report and a pricing table', async () => {
+		const sorted = await node({
+			resource: 'licensee',
+			operation: 'list',
+			filters: { productNumber: id('P'), sortorder: 'number', sortdirection: 'DESC' },
+			returnAll: true,
+		});
+		const numbers = sorted.map((l) => String(l.number));
+		expect(numbers).toEqual([...numbers].sort().reverse());
+
+		const currencies = await node({ resource: 'utility', operation: 'listCurrencies', limit: 10 });
+		expect(currencies.map((c) => c.name)).toEqual(['EUR', 'USD']);
+
+		const [report] = await node({ resource: 'report', operation: 'get', reportName: 'requests-day' });
+		expect(Object.keys(report.series as Json).length).toBeGreaterThan(0);
+
+		const [table] = await node({
+			resource: 'productModule',
+			operation: 'renderPricingTable',
+			number: 'G36QQNFV-DEMO',
+		});
+		expect(table.html).toContain('nlic-pricing-table');
+	});
+
+	it('lets a Licensee role key pass the credential test', async () => {
+		const [token] = await node({
+			resource: 'token',
+			operation: 'create',
+			tokenType: 'APIKEY',
+			apiKeyRole: 'ROLE_APIKEY_LICENSEE',
+		});
+		const { request } = new NetLicensingApi().test;
+		const query = new URLSearchParams(request.qs as Record<string, string>);
+		const response = await fetch(`${BASE_URL}${request.url}?${query}`, {
+			headers: { Accept: 'application/json', Authorization: `Basic ${btoa(`apiKey:${token.number}`)}` },
+		});
+		await node({ resource: 'token', operation: 'delete', number: token.number });
+		expect(response.status).toBe(200);
 	});
 
 	it('reports a missing entity with the server message', async () => {

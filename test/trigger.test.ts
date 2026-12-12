@@ -75,3 +75,32 @@ describe('NetLicensing Trigger secret', () => {
 		expect(response.workflowData![0][0].json.query).toEqual({ other: '1' });
 	});
 });
+
+describe('NetLicensing Trigger events', () => {
+	const deliver = async (body: object) => {
+		const response = await trigger.webhook.call({
+			getBodyData: () => body,
+			getHeaderData: () => ({}),
+			getQueryData: () => ({ secret: 's' }),
+			getNodeParameter: () => ['LICENSE_CREATED'],
+			getWorkflowStaticData: () => ({ secret: 's' }),
+		} as never);
+		return response.workflowData![0];
+	};
+	const standard = (name: string) => ({ origin: 'Notification', entities: { Event: [{ name }] } });
+
+	it('asks for the standard payload', async () => {
+		await hooks.create.call(hookContext({}));
+		expect(created.at(-1)).toMatchObject({ payload: '{$}' });
+	});
+
+	it('filters by the event of the standard payload', async () => {
+		expect(await deliver(standard('LICENSEE_CREATED'))).toEqual([]);
+		const [passed] = await deliver(standard('LICENSE_CREATED'));
+		expect(passed.json.event).toBe('LICENSE_CREATED');
+	});
+
+	it('passes a custom payload whose event field is not a name', async () => {
+		expect(await deliver({ event: { any: 'thing' } })).toHaveLength(1);
+	});
+});

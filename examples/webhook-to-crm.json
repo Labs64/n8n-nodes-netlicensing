@@ -21,7 +21,7 @@
       "parameters": {
         "resource": "licensee",
         "operation": "get",
-        "number": "={{$json.body.licenseeNumber || $json.body.number}}"
+        "number": "={{ $json.body.entities.License?.[0]?.licensee ?? $json.body.entities.Licensee?.[0]?.number }}"
       },
       "id": "b",
       "name": "Get Licensee",
