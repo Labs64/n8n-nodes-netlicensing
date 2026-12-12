@@ -5,7 +5,7 @@
   },
   "description": "n8n community node for Labs64 NetLicensing: validate licenses and manage products, licensees and licenses",
   "devDependencies": {
-    "@n8n/node-cli": "^1.5.5",
+    "@n8n/node-cli": "^1.6.0",
     "@types/node": "^24.0.0",
     "n8n-workflow": "^3.5.3",
     "typescript": "^5.9.0",
