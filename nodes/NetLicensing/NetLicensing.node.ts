@@ -349,6 +349,7 @@ export class NetLicensing implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description: 'Manage NetLicensing products, licensees, licenses and validation',
+		documentationUrl: 'https://netlicensing.io/wiki/n8n',
 		defaults: { name: 'NetLicensing' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
