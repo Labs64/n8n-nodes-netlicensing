@@ -103,10 +103,15 @@ jobs:
           git tag "$NEW_VERSION"
           git push origin HEAD "$NEW_VERSION"
 
+      # The gh CLI, not a third-party action: this job can push and publish
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.bump.outputs.new_version }}
-          name: ${{ steps.bump.outputs.new_version }}
-          body: ${{ inputs.release_notes }}
-          generate_release_notes: ${{ inputs.release_notes == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ -n "$RELEASE_NOTES" ]; then
+            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" --notes "$RELEASE_NOTES"
+          else
+            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" --generate-notes
+          fi
