@@ -1,1 +1,27 @@
-{"node":"@labs64/n8n-nodes-netlicensing.netLicensingTrigger","nodeVersion":"1.0","codexVersion":"1.0","categories":["Sales","Development"],"resources":{"primaryDocumentation":[{"url":"https://netlicensing.io/wiki/restful-api"}]}}
+{
+  "node": "@labs64/n8n-nodes-netlicensing.netLicensingTrigger",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": [
+    "Development",
+    "Sales"
+  ],
+  "resources": {
+    "credentialDocumentation": [
+      {
+        "url": "https://github.com/Labs64/n8n-nodes-netlicensing#api-keys"
+      }
+    ],
+    "primaryDocumentation": [
+      {
+        "url": "https://github.com/Labs64/n8n-nodes-netlicensing#readme"
+      }
+    ]
+  },
+  "alias": [
+    "license",
+    "webhook",
+    "subscription",
+    "software licensing"
+  ]
+}

@@ -77,8 +77,18 @@ export const OPERATIONS: Record<string, string[]> = {
 	product: ['create', 'delete', 'get', 'list', 'update'],
 	productModule: ['create', 'delete', 'get', 'list', 'update'],
 	licenseTemplate: ['create', 'delete', 'get', 'list', 'update'],
-	licensee: ['create', 'delete', 'get', 'list', 'transfer', 'update', 'validate'],
-	license: ['create', 'delete', 'get', 'list', 'update'],
+	licensee: [
+		'activate',
+		'create',
+		'deactivate',
+		'delete',
+		'get',
+		'list',
+		'transfer',
+		'update',
+		'validate',
+	],
+	license: ['activate', 'create', 'deactivate', 'delete', 'get', 'list', 'update'],
 	bundle: ['create', 'delete', 'get', 'list', 'obtain', 'update'],
 	token: ['create', 'delete', 'get', 'list'],
 	transaction: ['create', 'get', 'list', 'update'],
@@ -288,6 +298,13 @@ export async function executeOperation(
 		}
 		case 'update':
 			return await one({ method: 'POST', path: target(), params: properties() });
+		case 'activate':
+		case 'deactivate':
+			return await one({
+				method: 'POST',
+				path: target(),
+				params: { active: String(operation === 'activate') },
+			});
 		case 'delete':
 			await call(send, {
 				method: 'DELETE',

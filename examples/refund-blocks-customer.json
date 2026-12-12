@@ -1,0 +1,64 @@
+{
+  "name": "NetLicensing: refund blocks customer",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "payment-refunded",
+        "responseMode": "onReceived",
+        "authentication": "headerAuth"
+      },
+      "id": "a",
+      "name": "Refund Webhook (replace with your payment trigger)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Webhook Header Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "licensee",
+        "operation": "deactivate",
+        "number": "={{$json.body.data.object.customer}}"
+      },
+      "id": "b",
+      "name": "Block Customer",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Refund Webhook (replace with your payment trigger)": {
+      "main": [
+        [
+          {
+            "node": "Block Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
