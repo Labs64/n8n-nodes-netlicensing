@@ -174,6 +174,13 @@ export function toEntity(item: Item): Entity {
 	return out;
 }
 
+/** Hides the secret of webhooks that the trigger registered. */
+export function redactSecret(entity: Entity): Entity {
+	const { name, endpoint } = entity;
+	if (typeof endpoint !== 'string' || !String(name).startsWith('n8n ')) return entity;
+	return { ...entity, endpoint: endpoint.replace(/([?&]secret=)[^&]*/, '$1***') };
+}
+
 /** Turns entity properties into request parameters. */
 export function toParams(properties: Record<string, unknown>): Record<string, string | string[]> {
 	const out: Record<string, string | string[]> = {};
@@ -184,7 +191,7 @@ export function toParams(properties: Record<string, unknown>): Record<string, st
 		if (Array.isArray(value)) {
 			out[name] = name === 'discount' ? value.map(String).filter(Boolean) : value.join(',');
 		} else {
-			out[name] = String(value);
+			out[name] = typeof value === 'object' ? JSON.stringify(value) : String(value);
 		}
 	}
 	return out;

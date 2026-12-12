@@ -20,6 +20,7 @@ import {
 	listItems,
 	NetLicensingError,
 	OPERATIONS,
+	redactSecret,
 	type OperationParams,
 } from './api';
 import { entityFields, REQUIRED_FIELDS } from './fields';
@@ -624,7 +625,9 @@ export class NetLicensing implements INodeType {
 				const str = (name: string) => (this.getNodeParameter(name, i, '') as string) || undefined;
 				const push = (entry: unknown) =>
 					returnData.push({
-						json: entry as IDataObject,
+						json: (resource === 'notification'
+							? redactSecret(entry as Record<string, unknown>)
+							: entry) as IDataObject,
 						pairedItem: { item: i },
 					});
 				const entries = <T>(name: string, key: string) =>

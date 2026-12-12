@@ -77,6 +77,10 @@ The node passes the [notification payload](https://netlicensing.io/wiki/notifica
 | new license, and its licensee | `{{ $json.body.entities.License[0].number }}`, `{{ $json.body.entities.License[0].licensee }}` |
 | shop transaction | `{{ $json.body.entities.Transaction[0].number }}` |
 
+- **Events** filtering reads the event name from the standard payload.
+- On activation the node checks the registration and replaces it if it was changed or removed. After deleting it in NetLicensing, deactivate and activate the workflow.
+- The webhook URL carries a secret, because NetLicensing notifications cannot send custom headers. It can appear in the access logs of your n8n or proxy. Deactivate and activate the workflow to replace it.
+
 NetLicensing does not guarantee delivery and may deliver a notification twice. Make steps that create or charge something safe to repeat.
 
 ## Common tasks
@@ -113,6 +117,8 @@ Some licensing models need input. Add it under **Module Parameters**, with the n
 - Required fields are shown directly. Add the others under **Additional Fields** or **Update Fields**.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
 - **Get Many** offers **Return All**, **Limit** and **Filters**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
+- Dropdowns list the first 1,000 entries. For more, enter the number as an expression.
+- **Return All** keeps every result in memory. For very large lists, use **Limit** or filter by parent.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - Dates are ISO 8601, such as `2026-10-30` or `2026-10-30T12:00:00Z`. A price above 0 needs a currency.
 - The node does not verify response signatures or validate offline. It relies on HTTPS.
@@ -142,6 +148,10 @@ The node shows NetLicensing's own message. Turn on **On Error > Continue** to ha
 | 402 | your plan does not include the operation |
 | 429 | too many requests at once. Turn on **Retry On Fail**; it says nothing about the license |
 
+Requests time out after 30 seconds. A 429 is retried twice, honouring `Retry-After` up to 30 seconds. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice.
+
+To make **License > Create** safe to repeat, set **Number** to an ID of your source, such as the payment ID: a second attempt fails instead of creating another license.
+
 Every request counts towards your plan's [monthly API calls](https://netlicensing.io/wiki/faq-api-rate-limit).
 
 ## Examples
@@ -152,7 +162,7 @@ The webhooks in these examples create or block licenses, so they require a **Hea
 
 | Workflow | What it does |
 |---|---|
-| [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee and a license after a payment |
+| [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee, if new, and a license after a payment; a repeated delivery does not create a second license |
 | [Expiry reminder](examples/expiry-reminder.json) | validates all licensees every day; add your own message step |
 | [Refund blocks customer](examples/refund-blocks-customer.json) | deactivates the licensee when a payment is refunded |
 | [Webhook to CRM](examples/webhook-to-crm.json) | looks up the licensee behind a NetLicensing event; add your CRM node |

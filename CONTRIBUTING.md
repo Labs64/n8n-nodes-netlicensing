@@ -14,7 +14,8 @@ npm run scan            # n8n's verification scanner on the local package
 npm run demo            # the nodes against the public demo account
 ```
 
-CI runs on Node 22, 24 and 26 and ends with the demo. The demo creates and
+CI runs on Node 22, 24 and 26 and ends with the demo, which is skipped for pull
+requests from forks and also runs weekly. The demo creates and
 deletes entities on the shared public demo account. How the code is organised
 is described in [AGENTS.md](AGENTS.md).
 

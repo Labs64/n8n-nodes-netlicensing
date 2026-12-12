@@ -46,15 +46,18 @@
           "id": "REPLACE_WITH_CREDENTIAL_ID",
           "name": "NetLicensing API"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "resource": "license",
         "operation": "create",
-        "parentNumber": "={{$json.number}}",
+        "parentNumber": "={{ $('Stripe Webhook (replace with Stripe Trigger)').item.json.body.data.object.customer }}",
         "licenseTemplateNumber": "T-PRO-MONTHLY",
-        "additionalFields": {}
+        "additionalFields": {
+          "number": "={{ $('Stripe Webhook (replace with Stripe Trigger)').item.json.body.id }}"
+        }
       },
       "id": "c",
       "name": "Create License",

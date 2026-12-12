@@ -1,14 +1,16 @@
 import { randomBytes, timingSafeEqual } from 'crypto';
 import {
 	NodeConnectionTypes,
+	NodeOperationError,
 	type IDataObject,
 	type IHookFunctions,
+	type INode,
 	type INodeType,
 	type INodeTypeDescription,
 	type IWebhookFunctions,
 	type IWebhookResponseData,
 } from 'n8n-workflow';
-import { executeOperation } from '../NetLicensing/api';
+import { executeOperation, NetLicensingError, type Send } from '../NetLicensing/api';
 import { createSend } from '../NetLicensing/transport';
 
 function secretMatches(received: unknown, expected: unknown): boolean {
@@ -17,6 +19,29 @@ function secretMatches(received: unknown, expected: unknown): boolean {
 	const b = Buffer.from(expected);
 	return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** The standard payload, see https://netlicensing.io/wiki/notifications */
+const PAYLOAD = '{$}';
+
+function webhookEndpoint(url: string, secret: string): string {
+	const endpoint = new URL(url);
+	endpoint.searchParams.set('secret', secret);
+	return endpoint.toString();
+}
+
+/** Resolves to undefined when the notification no longer exists. */
+async function ifExists<T>(node: INode, request: Promise<T>): Promise<T | undefined> {
+	try {
+		return await request;
+	} catch (error) {
+		// The API reports a missing entity as 400 (or 404).
+		if (error instanceof NetLicensingError && [400, 404].includes(error.status)) return undefined;
+		throw new NodeOperationError(node, error as Error);
+	}
+}
+
+const remove = async (node: INode, send: Send, number: string) =>
+	await ifExists(node, executeOperation(send, 'notification', 'delete', { number }));
 
 /** The standard payload's event, or a plain event field of a custom one. */
 function eventName(body: Record<string, unknown>): string | undefined {
@@ -77,45 +102,60 @@ export class NetLicensingTrigger implements INodeType {
 
 	webhookMethods = {
 		default: {
+			// Compares the registration on the server, which may have been edited or removed.
 			async checkExists(this: IHookFunctions): Promise<boolean> {
 				const staticData = this.getWorkflowStaticData('node');
-				return Boolean(staticData.notificationNumber && staticData.secret);
+				const { notificationNumber: number, secret } = staticData;
+				if (!number || !secret) return false;
+				const send = await createSend(this);
+				const found = (await ifExists(
+					this.getNode(),
+					executeOperation(send, 'notification', 'get', { number: number as string }),
+				)) as { active?: boolean; endpoint?: string; events?: string[]; payload?: string } | undefined;
+				if (!found?.endpoint) return false;
+				const url = this.getNodeWebhookUrl('default') as string;
+				const wanted = this.getNodeParameter('events', []) as string[];
+				return (
+					found.active !== false &&
+					found.payload === PAYLOAD &&
+					found.endpoint === webhookEndpoint(url, secret as string) &&
+					[...(found.events ?? [])].sort().join() === [...wanted].sort().join()
+				);
 			},
 			async create(this: IHookFunctions): Promise<boolean> {
 				const send = await createSend(this);
 				const events = this.getNodeParameter('events', []) as string[];
 				const staticData = this.getWorkflowStaticData('node');
-				// A registration without a secret would be rejected on every call.
+				// Replace a stale registration.
 				if (staticData.notificationNumber) {
-					await executeOperation(send, 'notification', 'delete', {
-						number: staticData.notificationNumber as string,
-					});
+					await remove(this.getNode(), send, staticData.notificationNumber as string);
 					delete staticData.notificationNumber;
 				}
 				const secret = randomBytes(32).toString('hex');
-				const endpoint = new URL(this.getNodeWebhookUrl('default') as string);
-				endpoint.searchParams.set('secret', secret);
 				const result = (await executeOperation(send, 'notification', 'create', {
 					properties: {
 						name: `n8n ${this.getWorkflow().id ?? 'workflow'}`,
 						protocol: 'WEBHOOK',
 						events,
-						endpoint: endpoint.toString(),
-						payload: '{$}',
+						endpoint: webhookEndpoint(this.getNodeWebhookUrl('default') as string, secret),
+						payload: PAYLOAD,
 					},
 				})) as { number?: string };
-				if (result.number) {
-					staticData.notificationNumber = result.number;
-					staticData.secret = secret;
+				if (!result.number) {
+					throw new NodeOperationError(
+						this.getNode(),
+						'NetLicensing did not return a notification number, so the webhook is not registered',
+					);
 				}
+				staticData.notificationNumber = result.number;
+				staticData.secret = secret;
 				return true;
 			},
 			async delete(this: IHookFunctions): Promise<boolean> {
 				const staticData = this.getWorkflowStaticData('node');
 				const number = staticData.notificationNumber as string | undefined;
 				if (!number) return true;
-				const send = await createSend(this);
-				await executeOperation(send, 'notification', 'delete', { number });
+				await remove(this.getNode(), await createSend(this), number);
 				delete staticData.notificationNumber;
 				delete staticData.secret;
 				return true;

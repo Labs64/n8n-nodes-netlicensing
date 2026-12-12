@@ -1,0 +1,78 @@
+{
+  "LICENSEE_CREATED": {
+    "timestamp": "2024-09-19T04:30:00.000Z",
+    "origin": "Notification",
+    "entities": {
+      "Event": [
+        {
+          "name": "LICENSEE_CREATED"
+        }
+      ],
+      "Licensee": [
+        {
+          "number": "IKWUYQ9GR",
+          "active": true
+        }
+      ]
+    }
+  },
+  "LICENSE_CREATED": {
+    "timestamp": "2024-09-19T04:30:00.000Z",
+    "origin": "Notification",
+    "entities": {
+      "Event": [
+        {
+          "name": "LICENSE_CREATED"
+        }
+      ],
+      "License": [
+        {
+          "number": "LN2TD47QY",
+          "licensee": "IKWUYQ9GR",
+          "licenseTemplate": "E27NV3IQD"
+        }
+      ]
+    }
+  },
+  "WARNING_LEVEL_CHANGED": {
+    "timestamp": "2024-09-19T04:30:00.000Z",
+    "origin": "Notification",
+    "entities": {
+      "Event": [
+        {
+          "name": "WARNING_LEVEL_CHANGED"
+        }
+      ],
+      "Licensee": [
+        {
+          "number": "IKWUYQ9GR"
+        }
+      ],
+      "ProductModuleValidation": [
+        {
+          "productModuleNumber": "MW53JJ3RY",
+          "valid": "false",
+          "warningLevel": "RED"
+        }
+      ]
+    }
+  },
+  "PAYMENT_TRANSACTION_PROCESSED": {
+    "timestamp": "2024-09-19T04:30:00.000Z",
+    "origin": "Notification",
+    "entities": {
+      "Event": [
+        {
+          "name": "PAYMENT_TRANSACTION_PROCESSED"
+        }
+      ],
+      "Transaction": [
+        {
+          "number": "TET7WUW3Y",
+          "status": "CLOSED",
+          "source": "SHOP"
+        }
+      ]
+    }
+  }
+}

@@ -65,6 +65,7 @@ describe('demo account', () => {
 	const trigger = new NetLicensingTrigger();
 	const hook = {
 		...context,
+		getNode: () => ({ name: 'NetLicensing Trigger' }),
 		getNodeParameter: () => ['LICENSE_CREATED'],
 		getNodeWebhookUrl: () => 'https://example.invalid/webhook/n8n-demo',
 		getWorkflow: () => ({ id: id('WF') }),
@@ -187,14 +188,26 @@ describe('demo account', () => {
 		expect(new Set(shops.map((t) => t.tokenType))).toEqual(new Set(['SHOP']));
 	});
 
-	it('registers a webhook and keeps its secret', async () => {
+	it('registers a webhook, verifies it and notices its removal', async () => {
 		await trigger.webhookMethods.default.create.call(hook);
-		const [notification] = await node({
-			resource: 'notification',
-			operation: 'get',
-			number: webhookData.notificationNumber,
-		});
-		expect(notification.endpoint).toContain(`secret=${webhookData.secret}`);
+		expect(await trigger.webhookMethods.default.checkExists.call(hook)).toBe(true);
+		const number = webhookData.notificationNumber;
+		const [notification] = await node({ resource: 'notification', operation: 'get', number });
+		expect(notification.endpoint).toContain('secret=***');
+		await node({ resource: 'notification', operation: 'delete', number });
+		expect(await trigger.webhookMethods.default.checkExists.call(hook)).toBe(false);
+	});
+
+	it('refuses a second license with the same number', async () => {
+		await expect(
+			node({
+				resource: 'license',
+				operation: 'create',
+				parentNumber: id('C'),
+				licenseTemplateNumber: id('T'),
+				additionalFields: { number: id('L'), startDate: 'now' },
+			}),
+		).rejects.toThrow();
 	});
 
 	it('covers discounts, aliases and custom properties', async () => {
