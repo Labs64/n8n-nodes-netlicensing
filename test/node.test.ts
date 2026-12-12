@@ -49,6 +49,15 @@ describe('NetLicensing node', () => {
 		});
 	});
 
+	it('limits Get Many to the chosen licensee', async () => {
+		const { request } = await run({
+			resource: 'license',
+			operation: 'list',
+			filters: { licenseeNumber: 'C1' },
+		});
+		expect(request.mock.calls[0][1].qs).toEqual({ filter: 'licenseeNumber=C1;page=0;items=100' });
+	});
+
 	it('returns deleted: true and passes Force Cascade', async () => {
 		const { output, request } = await run({
 			resource: 'product',

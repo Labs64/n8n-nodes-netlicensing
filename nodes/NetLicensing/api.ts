@@ -198,7 +198,13 @@ const itemsOf = (body: Body, type: string): Entity[] =>
 
 const encodeFilter = (filter: Record<string, string | number | boolean>): string =>
 	Object.entries(filter)
-		.map(([key, value]) => `${key}=${String(value)}`)
+		.map(([key, value]) => {
+			// ";" separates filters: in a value it could widen the list past its scope.
+			if (/[;=]/.test(key) || String(value).includes(';')) {
+				throw new Error(`Filter "${key}" must not contain ";"`);
+			}
+			return `${key}=${String(value)}`;
+		})
 		.join(';');
 
 function requireParam(value: string | undefined, name: string): string {
@@ -246,6 +252,20 @@ function resourceFor(resource: string, operation: string): Resource {
 }
 
 const PAGE_SIZE = 100;
+
+/** Merges the values of the Filters collection; a chosen parent wins over a custom filter. */
+export function buildFilter(fields: Record<string, unknown>): Record<string, string> {
+	const { customFilters, ...chosen } = fields;
+	const custom = (customFilters as { filter?: NameValue[] } | undefined)?.filter ?? [];
+	const out: Record<string, string> = {};
+	for (const { name, value } of custom) {
+		if (name) out[name] = value;
+	}
+	for (const [name, value] of Object.entries(chosen)) {
+		if (value) out[name] = String(value);
+	}
+	return out;
+}
 
 /** Reads list pages until the server has no more or the limit is reached. */
 export async function listItems(

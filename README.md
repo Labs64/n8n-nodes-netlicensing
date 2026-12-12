@@ -70,6 +70,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 | To | Use | Set |
 |---|---|---|
 | check access | Licensee > Validate | licensee number |
+| list a customer's licenses | License > Get Many | **Filters > Licensee** |
 | sell a license after a payment | License > Create | licensee and license template |
 | let a customer buy or renew | Token > Create | **Token Type** `Shop` and licensee number, then send them the returned `shopURL` |
 | block a customer | Licensee > Deactivate | licensee number |
@@ -82,7 +83,7 @@ A change takes effect the next time the customer validates. An application that 
 
 - Required fields are shown directly. Add the others under **Additional Fields** or **Update Fields**.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
-- **Get Many** offers **Return All**, **Limit** and **Filters**.
+- **Get Many** offers **Return All**, **Limit** and **Filters**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type. **Custom Filters** takes other name and value pairs.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - The node does not verify response signatures or validate offline. It relies on HTTPS.
 

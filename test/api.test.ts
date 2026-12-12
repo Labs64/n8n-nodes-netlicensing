@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+	buildFilter,
 	buildProperties,
 	executeOperation,
 	groupModuleParameters,
@@ -203,6 +204,23 @@ describe('listItems', () => {
 		expect(await listItems(send, 'product', 'list', { active: 'true' }, 2)).toHaveLength(2);
 		expect(send.mock.calls[0][0].params.filter).toBe('active=true;page=0;items=100');
 		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it('refuses a filter value that would add another filter', async () => {
+		const send = paged();
+		await expect(
+			listItems(send, 'license', 'list', { licenseeNumber: 'C1;licenseeNumber=C2' }),
+		).rejects.toThrow('must not contain');
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('lets a chosen parent win over a custom filter', () => {
+		expect(
+			buildFilter({
+				licenseeNumber: 'C1',
+				customFilters: { filter: [{ name: 'licenseeNumber', value: 'C2' }] },
+			}),
+		).toEqual({ licenseeNumber: 'C1' });
 	});
 
 	it('reads utility lists without paging', async () => {
