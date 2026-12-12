@@ -1,6 +1,6 @@
 name: n8n Node - Release
 
-# Publishes the version to npm with provenance, then commits the version bump,
+# Publishes the version to npm (trusted publishing, no token) with provenance, then commits the version bump,
 # creates the tag and the GitHub release. Start it by hand on master. After the
 # run, edit the generated release notes into "New", "Fixed" and "Behaviour
 # change", or pass the notes in `release_notes`.
@@ -84,12 +84,9 @@ jobs:
       - name: Update npm
         run: npm install -g npm@11.6.2
 
-      # Publish first: a failed publish leaves no tag behind.
-      # NPM_TOKEN is only needed for the first release, before the trusted publisher exists.
+      # Publish first: a failed publish leaves no tag behind
       - name: Publish to npm
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Commit, tag and push
         env:

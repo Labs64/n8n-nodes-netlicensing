@@ -35,11 +35,36 @@ Start the **n8n Node - Release** workflow on `master` with a version
 provenance, then commits the version, tags it and creates the GitHub release.
 Edit the release notes into **New**, **Fixed** and **Behaviour change**.
 
-The first release needs the secret `NPM_TOKEN`, a token allowed to publish in
-the `@labs64` scope. Afterwards, add this repository and
-`n8n-netlicensing-release.yml` (environment `npm-publish`) as a
-[trusted publisher](https://docs.npmjs.com/trusted-publishers) on npm and
-delete the secret.
+Publishing uses npm
+[trusted publishing](https://docs.npmjs.com/trusted-publishers): the workflow
+needs no token.
+
+### Set up once
+
+npm can add a trusted publisher only to a package that exists. Publish a
+placeholder by hand, from a clean checkout:
+
+```sh
+npm login
+npm ci && npm run build
+npm version 0.0.1 --no-git-tag-version
+npm publish --access public
+git checkout package.json package-lock.json
+```
+
+Then, on npmjs.com under the package's **Settings > Trusted publishing**, add
+GitHub Actions with:
+
+| Field | Value |
+| --- | --- |
+| Organization or user | `Labs64` |
+| Repository | `n8n-nodes-netlicensing` |
+| Workflow filename | `n8n-netlicensing-release.yml` |
+| Environment name | `npm-publish` |
+| Allowed actions | also tick **npm publish** |
+
+The first successful publish must follow within 2 days, so run the release
+right away.
 
 After the first release, submit the package in the
 [n8n Creator Portal](https://creators.n8n.io/nodes) for verification.
