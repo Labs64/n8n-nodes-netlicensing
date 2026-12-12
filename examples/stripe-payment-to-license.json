@@ -5,7 +5,8 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "stripe-payment",
-        "responseMode": "onReceived"
+        "responseMode": "onReceived",
+        "authentication": "headerAuth"
       },
       "id": "a",
       "name": "Stripe Webhook (replace with Stripe Trigger)",
@@ -14,7 +15,13 @@
       "position": [
         240,
         300
-      ]
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Webhook Header Auth"
+        }
+      }
     },
     {
       "parameters": {

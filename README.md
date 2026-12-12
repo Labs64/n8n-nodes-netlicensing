@@ -100,6 +100,8 @@ Give each workflow the least powerful [API key role](https://netlicensing.io/wik
 
 Import a file with **Workflows > Import from File**, select your credential and replace the placeholder numbers.
 
+The webhooks in these examples create or block licenses, so they require a **Header Auth** credential: choose a header name and a long random value, and have the caller send it. If your payment provider cannot send a header, replace the webhook with its n8n trigger node, which verifies the provider's signature.
+
 | Workflow | What it does |
 |---|---|
 | [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee and a license after a payment |

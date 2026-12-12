@@ -92,6 +92,12 @@ describe('example workflows', () => {
 		import: 'default',
 	});
 
+	it.each(Object.entries(examples))('%s has no open webhook', (_file, { nodes }) => {
+		for (const node of nodes.filter((n) => n.type === 'n8n-nodes-base.webhook')) {
+			expect(node.parameters.authentication).toBe('headerAuth');
+		}
+	});
+
 	it.each(Object.entries(examples))('%s uses only existing parameters', (_file, { nodes }) => {
 		for (const node of nodes.filter((n) => n.type in types)) {
 			for (const name of Object.keys(node.parameters)) expect(types[node.type]).toContain(name);
