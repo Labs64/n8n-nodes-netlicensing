@@ -32,20 +32,22 @@ interface FullResponse {
  *
  * HTTP 429 is rejected before it is processed, so every request is repeated.
  * Gateway errors and network failures are repeated for GET only: a repeated
- * POST could create a second entity or count a use twice.
+ * POST could create a second entity or count a use twice. The same holds for a
+ * GET marked `once`.
  */
 export async function createSend(
 	context: IExecuteFunctions | IHookFunctions | ILoadOptionsFunctions,
 ): Promise<Send> {
 	const credentials = await context.getCredentials('netLicensingApi');
-	const baseUrl = String(credentials.baseUrl).replace(/\/+$/, '');
+	const baseUrl = String(credentials.baseUrl).trim().replace(/\/+$/, '');
 	if (/^http:/i.test(baseUrl) && !credentials.allowHttp) {
 		throw new Error(
 			'The Base URL uses http, which sends the API key unencrypted. Use https, or turn on "Allow Unencrypted HTTP" in the credential.',
 		);
 	}
 
-	return async ({ method, path, params, accept }) => {
+	return async ({ method, path, params, accept, once }) => {
+		const repeatable = method === 'GET' && !once;
 		const options = {
 			method,
 			url: `${baseUrl}/${path}`,
@@ -68,7 +70,7 @@ export async function createSend(
 					options,
 				)) as FullResponse;
 			} catch (error) {
-				if (last || method !== 'GET') {
+				if (last || !repeatable) {
 					throw new NodeApiError(context.getNode(), error as JsonObject);
 				}
 				await sleep(attempt * 1000);
@@ -76,7 +78,7 @@ export async function createSend(
 			}
 			const { statusCode: status, body } = response;
 			const retryAfter = response.headers?.['retry-after'];
-			const retry = status === 429 || (method === 'GET' && UNAVAILABLE.includes(status));
+			const retry = status === 429 || (repeatable && UNAVAILABLE.includes(status));
 			const wait = retryAfter === undefined ? attempt : Number(retryAfter);
 			// A longer wait is left to the workflow's own retry settings.
 			if (!retry || last || !(wait <= MAX_WAIT_SECONDS)) return { status, body, retryAfter };

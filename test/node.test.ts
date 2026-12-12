@@ -113,3 +113,48 @@ describe('example workflows', () => {
 		}
 	});
 });
+
+describe('fields', () => {
+	it('has no parameter name with a dot, which n8n would read as nesting', () => {
+		const names = new NetLicensing().description.properties.flatMap((p) =>
+			(p.options ?? []).map((o) => ('type' in o && o.type !== 'hidden' ? o.name : '')),
+		);
+		expect(names.filter((name) => name.includes('.'))).toEqual([]);
+	});
+
+	it('still declares the old PayPal name, so n8n does not drop it', () => {
+		const options = new NetLicensing().description.properties.flatMap((p) => p.options ?? []);
+		expect(options).toContainEqual(
+			expect.objectContaining({ name: 'paypal.subject', type: 'hidden' }),
+		);
+	});
+
+	it('clears volume discounts when the field is added and left empty', async () => {
+		const { request } = await run({
+			resource: 'product',
+			operation: 'update',
+			number: 'P1',
+			updateFields: { discount: [] },
+		});
+		expect(request.mock.calls[0][1].body).toBe('discount=');
+	});
+
+	it('describes the trigger as receiving events only', () => {
+		expect(new NetLicensingTrigger().description.description).toBe(
+			'Starts a workflow when NetLicensing sends an event',
+		);
+	});
+});
+
+describe('payment example', () => {
+	it('stops a payment without a customer before anything is created', async () => {
+		const { default: workflow } = await import('../examples/stripe-payment-to-license.json');
+		const connections = workflow.connections as Record<string, { main: { node: string }[][] }>;
+		const after = (name: string) => connections[name].main[0][0].node;
+		const webhook = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.webhook')!.name;
+		const filter = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.filter')!;
+		expect(after(webhook)).toBe(filter.name);
+		expect(after(filter.name)).toBe('Create Licensee');
+		expect(JSON.stringify(filter.parameters)).toContain('data.object.customer');
+	});
+});

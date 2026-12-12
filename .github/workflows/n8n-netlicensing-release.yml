@@ -95,16 +95,30 @@ jobs:
           git add package.json package-lock.json
           git diff --cached --quiet || git commit -m "Release $NEW_VERSION"
 
-      # Push only after publishing: a failed publish leaves no commit or tag behind
+      # A rejected push after publishing would leave an npm version without commit or tag
+      - name: Check that master did not move
+        run: |
+          git fetch origin master
+          git merge-base --is-ancestor origin/master HEAD ||
+            { echo "master moved since this run started: start the release again"; exit 1; }
+
+      # Push only after publishing: a failed publish leaves no commit or tag behind.
+      # npm refuses to publish a prerelease as "latest".
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+        run: |
+          case "${NEW_VERSION%%+*}" in
+            *-*) npm publish --provenance --access public --tag next ;;
+            *) npm publish --provenance --access public ;;
+          esac
 
       - name: Tag and push
         env:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
         run: |
           git tag "$NEW_VERSION"
-          git push origin HEAD "$NEW_VERSION"
+          git push --atomic origin HEAD "$NEW_VERSION"
 
       # The gh CLI, not a third-party action: this job can push and publish
       - name: Create GitHub Release
@@ -113,8 +127,9 @@ jobs:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
+          case "${NEW_VERSION%%+*}" in *-*) prerelease=--prerelease ;; *) prerelease= ;; esac
           if [ -n "$RELEASE_NOTES" ]; then
-            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" --notes "$RELEASE_NOTES"
+            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" $prerelease --notes "$RELEASE_NOTES"
           else
-            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" --generate-notes
+            gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" $prerelease --generate-notes
           fi

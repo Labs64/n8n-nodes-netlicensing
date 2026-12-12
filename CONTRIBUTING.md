@@ -26,8 +26,9 @@ Check these by hand in a running n8n:
 - the credential **Test** button
 - that NetLicensing events reach the trigger. The demo only shows that the
   webhook is registered with its secret
-- the format of the webhook payload; the trigger passes the body through and
-  filters by event only if it has an `event`, `eventType` or `type` field
+- the format of the webhook payload; the trigger passes the body through. It
+  reads the event name from `entities.Event[0].name` of the standard payload, or
+  from an `event`, `eventType` or `type` field, and filters only if it finds one
 
 ## Release
 
@@ -35,6 +36,12 @@ Start the **n8n Node - Release** workflow on `master` with a version
 (`0.1.0`) or `patch`, `minor` or `major`. It runs CI, publishes to npm with
 provenance, then commits the version, tags it and creates the GitHub release.
 Edit the release notes into **New**, **Fixed** and **Behaviour change**.
+
+A version with a hyphen, such as `0.3.0-beta.1`, is published under the npm tag
+`next`. The run stops before publishing if `master` moved since it started:
+start it again. If the push fails after npm has published, commit the version to
+`package.json` and `package-lock.json`, tag it and create the GitHub release by
+hand; npm does not accept the same version twice.
 
 Publishing uses npm
 [trusted publishing](https://docs.npmjs.com/trusted-publishers): the workflow

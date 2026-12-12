@@ -220,6 +220,15 @@ describe('demo account', () => {
 		const [product] = await node({ resource: 'product', operation: 'get', number: id('P') });
 		expect(product.discount).toHaveLength(2);
 
+		// an unrelated update keeps the discounts, an empty list clears them
+		const update = (updateFields: Json) =>
+			node({ resource: 'product', operation: 'update', number: id('P'), updateFields });
+		const [kept] = await update({ version: '1.1' });
+		expect(kept.discount).toHaveLength(2);
+		const [cleared] = await update({ discount: [] });
+		expect(cleared.discount).toBeUndefined();
+		await update({ discount: ['100.00;EUR;10%'] });
+
 		await node({
 			resource: 'productModule',
 			operation: 'create',

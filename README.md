@@ -110,6 +110,8 @@ Some licensing models need input. Add it under **Module Parameters**, with the n
 | Node-Locked | Node Secret, required when the module's secret mode is Client |
 | Pay-per-Use | Used Quantity (records uses) or Reserve Quantity, never both |
 
+A parameter with a value but without a module number is an error.
+
 A customer with a Floating license needs its Session ID and Action in every validation, also to check or record another module.
 
 **Options > Dry Run** validates without saving anything. To save API calls, reuse a result until its `ttl`.
@@ -123,6 +125,7 @@ A customer with a Floating license needs its Session ID and Action in every vali
 - **Return All** keeps every result in memory. For very large lists, use **Limit** or filter by parent.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - Dates are ISO 8601, such as `2026-10-30` or `2026-10-30T12:00:00Z`. A price above 0 needs a currency.
+- To remove all volume discounts of a product, add **Volume Discounts** to **Update Fields** and leave it empty.
 - The node does not verify response signatures or validate offline. It relies on HTTPS.
 
 ## API keys
@@ -150,7 +153,7 @@ The node shows NetLicensing's own message. Turn on **On Error > Continue** to ha
 | 402 | your plan does not include the operation |
 | 429 | too many requests at once. Turn on **Retry On Fail**; it says nothing about the license |
 
-Requests time out after 30 seconds. A 429 is retried twice, honouring `Retry-After` up to 30 seconds. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice.
+Requests time out after 30 seconds. A 429 is retried twice, honouring `Retry-After` up to 30 seconds. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice. **Send Order Confirmation** counts as a write.
 
 To make **License > Create** safe to repeat, set **Number** to an ID of your source, such as the payment ID: a second attempt fails instead of creating another license.
 
@@ -164,7 +167,7 @@ The webhooks in these examples create or block licenses, so they require a **Hea
 
 | Workflow | What it does |
 |---|---|
-| [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee, if new, and a license after a payment; a repeated delivery does not create a second license |
+| [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee, if new, and a license after a payment; a repeated delivery does not create a second license. Payments without a customer are skipped |
 | [Expiry reminder](examples/expiry-reminder.json) | validates all licensees every day; add your own message step |
 | [Refund blocks customer](examples/refund-blocks-customer.json) | deactivates the licensee when a payment is refunded |
 | [Webhook to CRM](examples/webhook-to-crm.json) | looks up the licensee behind a NetLicensing event; add your CRM node |

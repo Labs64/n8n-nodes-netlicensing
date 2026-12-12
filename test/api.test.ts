@@ -7,6 +7,8 @@ import {
 	listItems,
 	OPERATIONS,
 	type ApiRequest,
+	toEntity,
+	toParams,
 	type Send,
 } from '../nodes/NetLicensing/api';
 
@@ -305,5 +307,78 @@ describe('documented endpoints', () => {
 			unit: 'month',
 			series: { RequestsPerDay: [[1, 2]] },
 		});
+	});
+});
+
+describe('volume discounts', () => {
+	it.each([[[]], [['']], [['', '']]])('sends an empty discount for %j, which clears them', (value) => {
+		expect(toParams({ discount: value })).toEqual({ discount: '' });
+	});
+
+	it('still sends one parameter per discount', () => {
+		expect(toParams({ discount: ['1;EUR;10%', '', '2;EUR;5'] })).toEqual({
+			discount: ['1;EUR;10%', '2;EUR;5'],
+		});
+	});
+});
+
+describe('module parameters', () => {
+	it.each([
+		[{ moduleNumber: '', name: 'usedQuantity', value: '5' }],
+		[{ moduleNumber: 'M1', name: '', value: '5' }],
+		[{ moduleNumber: '', name: 'usedQuantity', value: 0 as unknown as string }],
+	])('refuses a value that would be dropped: %j', (entry) => {
+		expect(() => groupModuleParameters([entry])).toThrow('Module Number');
+	});
+
+	it('ignores a row without a value', () => {
+		expect(groupModuleParameters([{ moduleNumber: '', name: 'sessionId', value: '' }])).toEqual({});
+	});
+});
+
+describe('text properties', () => {
+	it.each(['number', 'name', 'licenseeNumber', 'licenseeName', 'aliases', 'description', 'version'])(
+		'keeps %s as text even when it reads like a boolean',
+		(name) => {
+			expect(toEntity(item('Licensee', { [name]: 'true' }))).toEqual({ [name]: 'true' });
+		},
+	);
+
+	it('still converts flags and custom boolean properties', () => {
+		expect(toEntity(item('Licensee', { active: 'true', myFlag: 'false' }))).toEqual({
+			active: true,
+			myFlag: false,
+		});
+	});
+});
+
+describe('PayPal subject', () => {
+	it.each(['paypalSubject', 'paypal.subject'])('sends %s as paypal.subject', (name) => {
+		expect(buildProperties('update', 'paymentMethod', { [name]: 'x@y.z' })).toEqual({
+			'paypal.subject': 'x@y.z',
+		});
+	});
+});
+
+describe('one-time requests', () => {
+	it('marks Send Order Confirmation as not repeatable', async () => {
+		const send = server();
+		await executeOperation(send, 'transaction', 'sendOrderConfirmation', { number: 'T1' });
+		expect(send.mock.calls[0][0]).toMatchObject({ method: 'GET', once: true });
+	});
+});
+
+describe('pricing table errors', () => {
+	it.each([
+		[401, 'Check the API key'],
+		[403, 'role of the API key'],
+		[429, 'Too many requests'],
+		[400, 'must exist and use the PricingTable model'],
+	])('explains HTTP %i', async (status, text) => {
+		await expect(
+			executeOperation(server('<html/>', status), 'productModule', 'renderPricingTable', {
+				number: 'M1',
+			}),
+		).rejects.toThrow(text);
 	});
 });

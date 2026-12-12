@@ -11,6 +11,8 @@ export interface ApiRequest {
 	params: Record<string, string | string[]>;
 	/** Response format; JSON unless the endpoint renders HTML. */
 	accept?: 'text/html';
+	/** A GET with a side effect, such as sending mail: never repeated after a failure. */
+	once?: boolean;
 }
 
 export interface ApiResponse {
@@ -153,8 +155,11 @@ const NUMERIC = new Set([
 ]);
 const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed: 'dateClosed' };
 
+// Identifiers and free text stay as sent, even when they read like a boolean.
+const TEXT = /^(number|name|aliases|description|version|licensingInfo|promoCode|parentfeature|parentFeature)$|(Number|Name)$/;
+
 function convert(name: string, value: string | null): unknown {
-	if (value === 'true' || value === 'false') return value === 'true';
+	if ((value === 'true' || value === 'false') && !TEXT.test(name)) return value === 'true';
 	if (value && NUMERIC.has(name) && Number.isFinite(Number(value))) return Number(value);
 	return value;
 }
@@ -188,8 +193,12 @@ export function toParams(properties: Record<string, unknown>): Record<string, st
 		if (value === undefined || value === null) continue;
 		const name = key === 'dateCreated' || key === 'dateClosed' ? key.toLowerCase() : key;
 		// A product takes one "discount" parameter per volume discount.
-		if (Array.isArray(value)) {
-			out[name] = name === 'discount' ? value.map(String).filter(Boolean) : value.join(',');
+		if (name === 'discount' && Array.isArray(value)) {
+			const discounts = value.map(String).filter(Boolean);
+			// An empty value clears the discounts; leaving the parameter out would keep them.
+			out[name] = discounts.length > 0 ? discounts : '';
+		} else if (Array.isArray(value)) {
+			out[name] = value.join(',');
 		} else {
 			out[name] = typeof value === 'object' ? JSON.stringify(value) : String(value);
 		}
@@ -426,7 +435,12 @@ export async function executeOperation(
 			return itemsOf(body, 'LicenseTemplate')[0] ?? {};
 		}
 		case 'sendOrderConfirmation':
-			await call(send, { method: 'GET', path: `${target()}/sendorderconfirmation`, params: {} });
+			await call(send, {
+				method: 'GET',
+				path: `${target()}/sendorderconfirmation`,
+				params: {},
+				once: true,
+			});
 			return { success: true };
 		case 'renderPricingTable': {
 			const response = await send({
@@ -436,8 +450,11 @@ export async function executeOperation(
 				accept: 'text/html',
 			});
 			if (response.status >= 400) {
+				const reason =
+					errorHint(response.status, response.retryAfter) ||
+					'The module must exist and use the PricingTable model';
 				throw new NetLicensingError(
-					`No pricing table (HTTP ${response.status}): the module must exist and use the PricingTable model`,
+					`No pricing table (HTTP ${response.status}). ${reason}`,
 					response.status,
 				);
 			}
@@ -493,6 +510,11 @@ export function buildProperties(
 		if (name) out[name] = value;
 	}
 	Object.assign(out, typed);
+	// n8n reads a dot in a parameter name as nesting, so the field cannot carry the API name.
+	if ('paypalSubject' in out) {
+		out['paypal.subject'] = out.paypalSubject;
+		delete out.paypalSubject;
+	}
 	// Workflows saved with version 0.1 use the old, wrong spelling.
 	if ('parentfeature' in out) {
 		out.parentFeature ||= out.parentfeature;
@@ -512,7 +534,11 @@ export function groupModuleParameters(
 ): Record<string, Record<string, string>> {
 	const out: Record<string, Record<string, string>> = {};
 	for (const { moduleNumber, name, value } of entries) {
-		if (!moduleNumber || !name) continue;
+		if (!moduleNumber || !name) {
+			// A row without a value is an unused row; one with a value must not vanish.
+			if ((value ?? '') === '') continue;
+			throw new Error('A module parameter needs a Module Number and a Parameter Name');
+		}
 		(out[moduleNumber] ??= {})[name] = value;
 	}
 	return out;

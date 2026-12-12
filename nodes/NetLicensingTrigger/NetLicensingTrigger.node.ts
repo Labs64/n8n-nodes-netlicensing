@@ -69,7 +69,7 @@ export class NetLicensingTrigger implements INodeType {
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',
-		description: 'Manage products, licensees and licenses, validate them, and receive NetLicensing events',
+		description: 'Starts a workflow when NetLicensing sends an event',
 		documentationUrl: 'https://netlicensing.io/wiki/n8n',
 		defaults: { name: 'NetLicensing Trigger' },
 		inputs: [],

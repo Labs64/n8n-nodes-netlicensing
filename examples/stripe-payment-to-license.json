@@ -25,6 +25,40 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-customer",
+              "leftValue": "={{ $json.body.data.object.customer }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d",
+      "name": "Only With a Customer",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
         "resource": "licensee",
         "operation": "create",
         "parentNumber": "P001",
@@ -38,7 +72,7 @@
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
       "typeVersion": 1,
       "position": [
-        460,
+        680,
         300
       ],
       "credentials": {
@@ -64,7 +98,7 @@
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
       "typeVersion": 1,
       "position": [
-        680,
+        900,
         300
       ],
       "credentials": {
@@ -80,7 +114,7 @@
       "main": [
         [
           {
-            "node": "Create Licensee",
+            "node": "Only With a Customer",
             "type": "main",
             "index": 0
           }
@@ -92,6 +126,17 @@
         [
           {
             "node": "Create License",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only With a Customer": {
+      "main": [
+        [
+          {
+            "node": "Create Licensee",
             "type": "main",
             "index": 0
           }
