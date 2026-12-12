@@ -1,0 +1,96 @@
+{
+  "name": "NetLicensing: expiry reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a",
+      "name": "Every Day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "licensee",
+        "operation": "list",
+        "returnAll": true
+      },
+      "id": "b",
+      "name": "List Licensees",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "licensee",
+        "operation": "validate",
+        "number": "={{$json.number}}",
+        "dryRun": true,
+        "moduleParameters": {}
+      },
+      "id": "c",
+      "name": "Validate Licensee",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Day": {
+      "main": [
+        [
+          {
+            "node": "List Licensees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Licensees": {
+      "main": [
+        [
+          {
+            "node": "Validate Licensee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

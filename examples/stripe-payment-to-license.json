@@ -1,0 +1,95 @@
+{
+  "name": "NetLicensing: Stripe payment to license",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stripe-payment",
+        "responseMode": "onReceived"
+      },
+      "id": "a",
+      "name": "Stripe Webhook (replace with Stripe Trigger)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "licensee",
+        "operation": "create",
+        "parentNumber": "P001",
+        "additionalFields": {
+          "number": "={{$json.body.data.object.customer}}",
+          "name": "={{$json.body.data.object.customer_details.name}}"
+        }
+      },
+      "id": "b",
+      "name": "Create Licensee",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "license",
+        "operation": "create",
+        "parentNumber": "={{$json.number}}",
+        "licenseTemplateNumber": "T-PRO-MONTHLY",
+        "additionalFields": {}
+      },
+      "id": "c",
+      "name": "Create License",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "netLicensingApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "NetLicensing API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Stripe Webhook (replace with Stripe Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Create Licensee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Licensee": {
+      "main": [
+        [
+          {
+            "node": "Create License",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

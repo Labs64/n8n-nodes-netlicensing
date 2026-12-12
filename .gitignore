@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Build and test output
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+
+# Local n8n data (holds credentials and the encryption key)
+.n8n/
+n8n_data/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and caches
+*.log
+.eslintcache
+
+# Editors and OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+*.swp
+
+# AI assistant local state
+.claude/
+CLAUDE.local.md
+.mcp.json
+.superpowers/
+graphify-out/
+
+# Third-party reference copy, not ours
+_external_sample_*/
+
+# AI assistants
+.claude/
+.graphify/
+.superpowers/
