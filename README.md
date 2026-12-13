@@ -124,7 +124,7 @@ A customer with a Floating license needs its Session ID and Action in every vali
 
 ## Working with fields
 
-- Required fields are shown directly. Add the others under **Additional Fields** or **Update Fields**.
+- Fields that are always required are shown directly. Add the others under **Additional Fields** or **Update Fields**, including those that only some licensing models require, such as **Max Checkout Validity** for Floating. Check the field descriptions for "(required)".
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
 - **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
 - To pick a product, module, licensee or template, search the list or switch to **By Number**. A licensing model is picked from the list or **By Name**.
