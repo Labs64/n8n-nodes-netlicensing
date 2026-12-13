@@ -30,7 +30,7 @@ Check whether a customer may use your product:
 2. Add the **NetLicensing** node to a workflow.
 3. Set **Resource** to `Licensee` and **Operation** to `Validate`.
 4. Enter your customer's number in **Licensee Number**, for example `customer-42`.
-5. If NetLicensing should create unknown customers for you, add **Options > Product Name or ID**.
+5. If NetLicensing should create unknown customers for you, add **Options > Product**.
 
 The node returns one entry per product module:
 
@@ -200,37 +200,37 @@ The examples create real entities in your account.
 
 Creates a product, a module and a license template, and remembers their numbers. Run it first. [Workflow file](examples/01_setup_demo_shop.json)
 
-![01 · Set up a demo shop](docs/images/01_setup_demo_shop.png)
+![01 · Set up a demo shop](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/01_setup_demo_shop.png)
 
 ### 02 · Sell a license
 
 An order form creates the customer (a *licensee*) and gives them a license. [Workflow file](examples/02_sell_a_license.json)
 
-![02 · Sell a license](docs/images/02_sell_a_license.png)
+![02 · Sell a license](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/02_sell_a_license.png)
 
 ### 03 · Check a license
 
 Asks the question your software asks: may this customer use it? [Workflow file](examples/03_check_a_license.json)
 
-![03 · Check a license](docs/images/03_check_a_license.png)
+![03 · Check a license](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/03_check_a_license.png)
 
 ### 04 · Block a customer after a refund
 
 Takes access away, and gives it back. [Workflow file](examples/04_block_after_refund.json)
 
-![04 · Block a customer after a refund](docs/images/04_block_after_refund.png)
+![04 · Block a customer after a refund](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/04_block_after_refund.png)
 
 ### 05 · Remind before a license expires
 
 A daily run that prepares one reminder per expiry date. [Workflow file](examples/05_remind_before_expiry.json)
 
-![05 · Remind before a license expires](docs/images/05_remind_before_expiry.png)
+![05 · Remind before a license expires](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/05_remind_before_expiry.png)
 
 ### 06 · React to NetLicensing events
 
 NetLicensing calls n8n when a licensee or license is created. Needs a public HTTPS address. [Workflow file](examples/06_react_to_events.json)
 
-![06 · React to NetLicensing events](docs/images/06_react_to_events.png)
+![06 · React to NetLicensing events](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/06_react_to_events.png)
 
 ## Compatibility
 

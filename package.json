@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "!dist/docs",
     "examples",
     "README.md",
     "LICENSE"
