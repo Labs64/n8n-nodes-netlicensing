@@ -65,6 +65,7 @@
   "scripts": {
     "build": "n8n-node build && node -e \"const fs = require('fs'); for (const file of fs.globSync('nodes/*/*.node.json')) fs.cpSync(file, 'dist/' + file)\"",
     "check": "npm run lint:typecheck && npm run test:coverage && npm run build",
+    "examples": "npm run build && IMPORT_EXAMPLES=true docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up",
     "demo": "vitest run -c vitest.demo.config.mjs",
     "dev": "n8n-node dev",
     "lint": "n8n-node lint",

@@ -15,6 +15,11 @@ mkdir -p "$target"
 cp -r /opt/netlicensing/dist /opt/netlicensing/package.json "$target/"
 
 if [ -n "${TUNNEL_INFO_URL:-}" ]; then
+  # The forms are public then, so a password of your own must be hard to guess.
+  if [ -n "${DEMO_FORM_PASSWORD:-}" ] && [ "${#DEMO_FORM_PASSWORD}" -lt 12 ]; then
+    echo "DEMO_FORM_PASSWORD is too short for a public tunnel: use 12 characters or more, or leave it empty." >&2
+    exit 1
+  fi
   host=
   tries=0
   while [ -z "$host" ]; do

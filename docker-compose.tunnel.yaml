@@ -1,6 +1,6 @@
 # Adds a public HTTPS address for webhooks, through a Cloudflare quick tunnel:
 #   docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up
-# Only webhook calls get through; the editor stays on localhost.
+# Only webhook calls and forms get through; the editor stays on localhost.
 services:
   n8n:
     environment:

@@ -38,24 +38,30 @@ get the original back, delete it in n8n and remove its file in
 `/home/node/.n8n/netlicensing-examples/`, or start over with
 `docker compose down -v`, which deletes all local n8n data.
 
-NetLicensing cannot call `localhost`. To receive real webhooks, add a
+NetLicensing cannot call `localhost`. To have every example work, including
+real webhooks, build and start with a
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/);
 it needs no account:
 
 ```sh
-docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up
+npm run examples
 ```
 
 n8n prints `Public webhook address: https://….trycloudflare.com/` and uses it
-for webhooks. Keep working in the editor at `localhost`. Stop with the same two
-`-f` options and `down`.
+for webhooks and forms. Keep working in the editor at `localhost`. Stop with
+`docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml down`.
 
-- Through the tunnel, only `POST` to `/webhook/…` and `/webhook-test/…` gets
-  through, at most 10 a second. The editor, the API, forms and waiting
-  webhooks answer 404. Webhook paths may hold letters, digits, `-`, `_` and
-  `/`. See [docker/tunnel-proxy.conf](docker/tunnel-proxy.conf).
-- Anyone who has the address can call your published webhooks, so give your own
-  Webhook nodes authentication. The NetLicensing trigger checks its secret.
+- Through the tunnel, only `POST` to `/webhook/…` and `/webhook-test/…`, and
+  forms (`/form/…`, `/form-test/…`, `/form-waiting/…`) get through, at most 10
+  requests a second. The editor, the API and waiting webhooks answer 404. Paths
+  may hold letters, digits, `-`, `_` and `/`. See
+  [docker/tunnel-proxy.conf](docker/tunnel-proxy.conf).
+- A `/form-test/` link works after **Execute workflow**, for one submission. A
+  published workflow's `/form/` link keeps working.
+- Anyone who has the address can call your published webhooks and open your
+  forms, so give your own Webhook and Form nodes authentication. The examples'
+  forms have it, and the NetLicensing trigger checks its secret. A
+  `DEMO_FORM_PASSWORD` shorter than 12 characters is refused.
 - The address changes when the tunnel restarts, and n8n does not re-register by
   itself. Restart n8n too, then unpublish and publish each workflow with a
   NetLicensing trigger. Unpublish them before you stop for good, or the

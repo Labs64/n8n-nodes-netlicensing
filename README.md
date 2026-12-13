@@ -183,9 +183,12 @@ to copy around.
    ```sh
    git clone https://github.com/Labs64/n8n-nodes-netlicensing.git
    cd n8n-nodes-netlicensing
-   npm ci && npm run build
-   IMPORT_EXAMPLES=true docker compose up
+   npm ci && npm run examples
    ```
+
+   This also opens a temporary public address for webhooks and forms, which 06
+   needs; see [CONTRIBUTING](CONTRIBUTING.md). To stay on your computer, run
+   `npm run build`, then `IMPORT_EXAMPLES=true docker compose up`.
 
 2. Add your credentials:
    - **Local start:** copy `.env.example` to `.env` first and put the API key of
