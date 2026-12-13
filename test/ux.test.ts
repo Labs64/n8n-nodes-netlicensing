@@ -90,9 +90,9 @@ async function run(
 const rl = (value: string) => ({ __rl: true, mode: 'list', value });
 
 describe('node versions', () => {
-	it('offers version 2 to new nodes and keeps version 1', () => {
-		expect(description.version).toEqual([1, 2]);
-		expect(description.defaultVersion).toBe(2);
+	it('offers version 2.1 to new nodes and keeps the earlier ones', () => {
+		expect(description.version).toEqual([1, 2, 2.1]);
+		expect(description.defaultVersion).toBe(2.1);
 	});
 
 	it('leaves a version 1 node without the new parameters', () => {
@@ -285,5 +285,79 @@ describe('simplified promo code result', () => {
 			.filter((p) => p.name === 'outputFields')
 			.flatMap((p) => (p.options ?? []).map((o) => (o as { value: string }).value));
 		expect(offered).toEqual(expect.arrayContaining(['promoCode', 'minCartTotal', 'usedQuantity']));
+	});
+});
+
+describe('fields a type requires', () => {
+	const CONDITIONAL = [
+		'maxCheckoutValidity',
+		'nodeSecretMode',
+		'timeVolume',
+		'timeVolumePeriod',
+		'maxSessions',
+		'quantity',
+	];
+	const module = { resource: 'productModule', operation: 'create' };
+	const template = { resource: 'licenseTemplate', operation: 'create' };
+	const visible = (values: Record<string, unknown>, version: number) =>
+		Object.keys(shown(values, version))
+			.filter((name) => CONDITIONAL.includes(name))
+			.sort();
+	const inAdditionalFields = (resource: string, version: number) =>
+		properties(version)
+			.filter(
+				(p) =>
+					p.name === 'additionalFields' && p.displayOptions?.show?.resource?.includes(resource),
+			)
+			.flatMap((p) => (p.options as INodeProperties[]).map((o) => o.name))
+			.filter((name) => CONDITIONAL.includes(name));
+
+	it.each([
+		[{ ...module, licensingModel: rl('Floating') }, ['maxCheckoutValidity']],
+		[{ ...module, licensingModel: rl('NodeLocked') }, ['nodeSecretMode']],
+		[{ ...module, licensingModel: rl('Subscription') }, []],
+		[{ ...template, licenseType: 'TIMEVOLUME' }, ['timeVolume', 'timeVolumePeriod']],
+		[{ ...template, licenseType: 'FLOATING' }, ['maxSessions']],
+		[{ ...template, licenseType: 'QUANTITY' }, ['quantity']],
+		[{ ...template, licenseType: 'FEATURE' }, []],
+	])('shows them for %o', (values, expected) => {
+		expect(visible(values, 2.1)).toEqual(expected);
+		expect(visible(values, 2)).toEqual([]);
+		expect(visible(values, 1)).toEqual([]);
+	});
+
+	it('moves them out of Additional Fields in version 2.1 only', () => {
+		for (const resource of ['productModule', 'licenseTemplate']) {
+			expect(inAdditionalFields(resource, 2.1)).toEqual([]);
+			expect(inAdditionalFields(resource, 2).length).toBeGreaterThan(0);
+			expect(inAdditionalFields(resource, 1)).toEqual(inAdditionalFields(resource, 2));
+		}
+	});
+
+	async function sent(values: Record<string, unknown>, version: number) {
+		const { request } = await run(values, version);
+		return new URLSearchParams(request.mock.calls[0][1].body as string);
+	}
+	const create = {
+		...template,
+		name: 'T',
+		parentNumber: 'M1',
+		licenseType: 'TIMEVOLUME',
+		timeVolume: 7,
+		timeVolumePeriod: 'WEEK',
+		maxSessions: 9,
+	};
+
+	it('sends only those of the chosen type', async () => {
+		const body = await sent(create, 2.1);
+		expect(body.get('timeVolume')).toBe('7');
+		expect(body.get('timeVolumePeriod')).toBe('WEEK');
+		expect(body.has('maxSessions')).toBe(false);
+	});
+
+	it('keeps reading Additional Fields on a version 2 node', async () => {
+		const body = await sent({ ...create, additionalFields: { timeVolume: 3 } }, 2);
+		expect(body.get('timeVolume')).toBe('3');
+		expect(body.has('timeVolumePeriod')).toBe(false);
 	});
 });

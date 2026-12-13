@@ -3,6 +3,7 @@
  * parameters and output must not change.
  */
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
+import { TYPE_FIELDS } from './fields';
 
 /** Names of the list searches behind the resource locators, per list loader. */
 export const SEARCH_METHODS: Record<string, string> = {
@@ -67,11 +68,14 @@ function upgrade(property: INodeProperties): INodeProperties {
 	return same ? property : { ...property, options: after };
 }
 
-const onVersion = (property: INodeProperties, version: number): INodeProperties => ({
+/** Every version that has the version 2 form. */
+const SINCE_2 = [2, 2.1];
+
+const onVersion = (property: INodeProperties, versions: number[]): INodeProperties => ({
 	...property,
 	displayOptions: {
 		...property.displayOptions,
-		show: { ...property.displayOptions?.show, '@version': [version] },
+		show: { ...property.displayOptions?.show, '@version': versions },
 	},
 });
 
@@ -79,7 +83,35 @@ const onVersion = (property: INodeProperties, version: number): INodeProperties 
 export const byVersion = (properties: INodeProperties[]): INodeProperties[] =>
 	properties.flatMap((property) => {
 		const next = upgrade(property);
-		return next === property ? [property] : [onVersion(property, 1), onVersion(next, 2)];
+		return next === property ? [property] : [onVersion(property, [1]), onVersion(next, SINCE_2)];
+	});
+
+/**
+ * From version 2.1, the fields a type requires are shown on create when that type is chosen,
+ * instead of being listed under Additional Fields.
+ */
+export const byType = (properties: INodeProperties[]): INodeProperties[] =>
+	properties.flatMap((property) => {
+		const resource = property.displayOptions?.show?.resource?.[0] as string;
+		const rule = TYPE_FIELDS[resource];
+		if (!rule || property.name !== 'additionalFields') return [property];
+		const show = { '@version': [2.1], resource: [resource], operation: ['create'] };
+		const direct = Object.entries(rule.fields).flatMap(([type, fields]) =>
+			fields.map(
+				(field): INodeProperties => ({
+					...field,
+					required: true,
+					displayOptions: { show: { ...show, [rule.by]: [type] } },
+				}),
+			),
+		);
+		const moved = direct.map((field) => field.name);
+		const rest = (property.options as INodeProperties[]).filter((o) => !moved.includes(o.name));
+		return [
+			...direct,
+			onVersion(property, [1, 2]),
+			onVersion({ ...property, options: rest }, [2.1]),
+		];
 	});
 
 /** The sort collection of version 2, for each resource whose filters had one. */
@@ -96,7 +128,7 @@ export const sortProperties = (filters: INodeProperties[]): INodeProperties[] =>
 					placeholder: 'Add Sort Option',
 					options,
 				},
-				2,
+				SINCE_2,
 			),
 		];
 	});
@@ -263,7 +295,7 @@ const fieldOptions = (kind: string): INodePropertyOptions[] =>
 export const outputProperties: INodeProperties[] = RETURNS.flatMap(
 	([kind, resource, operations]): INodeProperties[] => {
 		const show = {
-			'@version': [2],
+			'@version': SINCE_2,
 			resource: [resource],
 			operation: operations,
 		};
