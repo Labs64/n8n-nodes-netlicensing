@@ -1,0 +1,327 @@
+{
+  "name": "NetLicensing 05 · Remind before a license expires",
+  "nodes": [
+    {
+      "name": "About this example",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -200
+      ],
+      "parameters": {
+        "content": "## What it does\nOnce a day, finds customers whose license ends within 31 days and prepares a reminder.\nEach expiry date is reminded **once**.\n\n## Set up\nOrder once with **NetLicensing 02**. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\n## Try it\nOrder with a **new** email, then click **Execute workflow**. **Write the reminder** shows a message for that customer. A second run shows none. A customer who ordered twice has 60 days and is not listed yet.\n\n**To send it:** add an email or chat node after **Write the reminder**. Publish the workflow to run it daily.\n\nEach customer costs one API call per run.",
+        "width": 540,
+        "height": 640,
+        "color": 4
+      },
+      "id": "1a371b7c-f193-51c6-aea3-8fb1f28c2fa5"
+    },
+    {
+      "name": "Every day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "8575d613-8021-558a-9396-62ce4b88a31f"
+    },
+    {
+      "name": "Run now (for testing)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {},
+      "id": "9031e786-ae06-537d-abfb-90161090a2bf"
+    },
+    {
+      "name": "Read all customers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "returnAll": true
+      },
+      "id": "39c21d9d-2da7-5b6a-a7b9-2d3914363dc3"
+    },
+    {
+      "name": "Validate the license",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "licensee",
+        "operation": "validate",
+        "number": "={{ $json.licenseeNumber }}",
+        "moduleParameters": {},
+        "validateOptions": {
+          "dryRun": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "fbf03e0e-0f01-53bf-91f1-63bb48d5faf6"
+    },
+    {
+      "name": "Read the expiry date",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "email",
+              "name": "email",
+              "type": "string",
+              "value": "={{ $('Read all customers').item.json.email }}"
+            },
+            {
+              "id": "name",
+              "name": "name",
+              "type": "string",
+              "value": "={{ $('Read all customers').item.json.name }}"
+            },
+            {
+              "id": "expires",
+              "name": "expires",
+              "type": "string",
+              "value": "={{ Object.values($json.validations ?? {}).map((v) => v.expires).filter(Boolean).sort().pop() ?? \"\" }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cacbc3a6-ec75-5f51-849c-e7efc7898ed4"
+    },
+    {
+      "name": "Keep those expiring soon",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "soon",
+              "rightValue": "",
+              "leftValue": "={{ !!$json.expires && DateTime.fromISO($json.expires) > $now && DateTime.fromISO($json.expires) < $now.plus({ days: 31 }) && $json.expires !== $('Read all customers').item.json.remindedFor }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3f9749cb-1aa2-5a53-850e-9569d4e5a366"
+    },
+    {
+      "name": "Write the reminder",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "to",
+              "name": "to",
+              "type": "string",
+              "value": "={{ $json.email }}"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "type": "string",
+              "value": "=Hi {{ $json.name }}, your license ends on {{ $json.expires.slice(0, 10) }}."
+            },
+            {
+              "id": "expires",
+              "name": "expires",
+              "type": "string",
+              "value": "={{ $json.expires }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8efbb3f1-cb16-5320-bc67-a45b18926c69"
+    },
+    {
+      "name": "Note that they were reminded",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.to }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "remindedFor": "={{ $json.expires }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "remindedFor",
+              "displayName": "remindedFor",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2147569d-001a-55be-b9dd-074f87884bab"
+    }
+  ],
+  "connections": {
+    "Every day": {
+      "main": [
+        [
+          {
+            "node": "Read all customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (for testing)": {
+      "main": [
+        [
+          {
+            "node": "Read all customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read all customers": {
+      "main": [
+        [
+          {
+            "node": "Validate the license",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate the license": {
+      "main": [
+        [
+          {
+            "node": "Read the expiry date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the expiry date": {
+      "main": [
+        [
+          {
+            "node": "Keep those expiring soon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep those expiring soon": {
+      "main": [
+        [
+          {
+            "node": "Write the reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the reminder": {
+      "main": [
+        [
+          {
+            "node": "Note that they were reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

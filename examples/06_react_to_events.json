@@ -1,0 +1,211 @@
+{
+  "name": "NetLicensing 06 · React to NetLicensing events",
+  "nodes": [
+    {
+      "name": "About this example",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -200
+      ],
+      "parameters": {
+        "content": "## What it does\nNetLicensing calls n8n when a licensee or license is created, also from its web console or shop. Each event is written to the `nlic_events` table.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\nNetLicensing must reach n8n over **public HTTPS**. n8n Cloud has it. On your computer, start the tunnel:\n`docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up`\n\n## Try it\n**Publish** this workflow, then order with **NetLicensing 02**. Look at *Executions* or at `nlic_events`.\n\nUnpublish it when you are done: that removes the webhook from NetLicensing.",
+        "width": 540,
+        "height": 640,
+        "color": 4
+      },
+      "id": "44342453-096d-5870-ae8e-86fb1342e09d"
+    },
+    {
+      "name": "When something happens in NetLicensing",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensingTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "events": [
+          "LICENSEE_CREATED",
+          "LICENSE_CREATED"
+        ]
+      },
+      "webhookId": "5c59b560-c163-59e0-94f9-89bf9c00fe9a",
+      "id": "9b03d359-fc5e-5afe-9081-c0c9f6db1f8e"
+    },
+    {
+      "name": "Read the customer number",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "event",
+              "name": "event",
+              "type": "string",
+              "value": "={{ $json.event }}"
+            },
+            {
+              "id": "licenseeNumber",
+              "name": "licenseeNumber",
+              "type": "string",
+              "value": "={{ $json.body.entities.License?.[0]?.licensee ?? $json.body.entities.Licensee?.[0]?.number ?? '' }}"
+            },
+            {
+              "id": "receivedAt",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $json.receivedAt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "baf03c13-b9ca-53d7-90e3-f41f6b2bcc36"
+    },
+    {
+      "name": "Find the customer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "licenseeNumber",
+              "condition": "eq",
+              "keyValue": "={{ $json.licenseeNumber }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "id": "b51b4f34-9f66-5267-8e76-a9c23400333f"
+    },
+    {
+      "name": "Log the event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event": "={{ $('Read the customer number').item.json.event }}",
+            "licenseeNumber": "={{ $('Read the customer number').item.json.licenseeNumber }}",
+            "email": "={{ $json.email ?? \"\" }}",
+            "receivedAt": "={{ $('Read the customer number').item.json.receivedAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event",
+              "displayName": "event",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "licenseeNumber",
+              "displayName": "licenseeNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "receivedAt",
+              "displayName": "receivedAt",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "56b4adbe-0297-50d5-bae2-9571dc2f1ec1"
+    }
+  ],
+  "connections": {
+    "When something happens in NetLicensing": {
+      "main": [
+        [
+          {
+            "node": "Read the customer number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the customer number": {
+      "main": [
+        [
+          {
+            "node": "Find the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the customer": {
+      "main": [
+        [
+          {
+            "node": "Log the event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -95,16 +95,74 @@ describe('example workflows', () => {
 			new NetLicensingTrigger().description.properties.map((p) => p.name),
 	};
 
-	type Workflow = { nodes: Array<{ type: string; parameters: Record<string, unknown> }> };
+	type Workflow = {
+		name: string;
+		nodes: Array<{
+			name: string;
+			type: string;
+			parameters: Record<string, unknown>;
+			credentials?: unknown;
+		}>;
+		connections: Record<string, { main: Array<Array<{ node: string }>> }>;
+	};
 	const examples = import.meta.glob<Workflow>('../examples/*.json', {
 		eager: true,
 		import: 'default',
 	});
+	const entries = Object.entries(examples);
 
-	it.each(Object.entries(examples))('%s has no open webhook', (_file, { nodes }) => {
-		for (const node of nodes.filter((n) => n.type === 'n8n-nodes-base.webhook')) {
-			expect(node.parameters.authentication).toBe('headerAuth');
+	it('numbers the examples in the order to try them', () => {
+		const files = Object.keys(examples).map((file) => file.split('/').pop()!);
+		expect(files.sort().map((file) => file.slice(0, 3))).toEqual(
+			files.map((_, index) => `0${index + 1}_`),
+		);
+		for (const [file, { name }] of entries) {
+			expect(name).toContain(`NetLicensing ${file.split('/').pop()!.slice(0, 2)}`);
 		}
+	});
+
+	it.each(entries)('%s explains itself on a sticky note', (_file, { nodes }) => {
+		const notes = nodes
+			.filter((n) => n.type === 'n8n-nodes-base.stickyNote')
+			.map((n) => String(n.parameters.content))
+			.join('\n');
+		for (const heading of ['What it does', 'Set up', 'Try it']) expect(notes).toContain(heading);
+	});
+
+	it.each(entries)('%s has no open webhook and no stored credential', (_file, { nodes }) => {
+		for (const node of nodes) {
+			expect(node.type).not.toBe('n8n-nodes-base.webhook');
+			expect(node).not.toHaveProperty('credentials');
+		}
+	});
+
+	it.each(entries)('%s asks for a password on its forms', (_file, { nodes }) => {
+		for (const node of nodes.filter((n) => n.type === 'n8n-nodes-base.formTrigger')) {
+			expect(node.parameters.authentication).toBe('basicAuth');
+		}
+	});
+
+	it.each(entries)('%s prefixes its tables and NetLicensing numbers with nlic_', (_file, { nodes }) => {
+		for (const { type, parameters } of nodes) {
+			const table = (parameters.dataTableId as { value: string } | undefined)?.value;
+			const created = type === 'n8n-nodes-base.dataTable' ? parameters.tableName : undefined;
+			for (const name of [table, created].filter(Boolean)) expect(name).toMatch(/^nlic_/);
+			if (type.endsWith('.netLicensing') && parameters.operation === 'create') {
+				const fields = parameters.additionalFields as { number?: string };
+				expect(fields.number).toMatch(/^=nlic_/);
+			}
+		}
+	});
+
+	it.each(entries)('%s connects only nodes it has', (_file, { nodes, connections }) => {
+		const names = nodes.map((n) => n.name);
+		expect(new Set(names).size).toBe(names.length);
+		for (const [from, { main }] of Object.entries(connections)) {
+			expect(names).toContain(from);
+			for (const link of main.flat()) expect(names).toContain(link.node);
+		}
+		const referenced = JSON.stringify(nodes).matchAll(/\$\('([^']+)'\)/g);
+		for (const [, name] of referenced) expect(names).toContain(name);
 	});
 
 	it.each(Object.entries(examples))('%s uses only existing parameters', (_file, { nodes }) => {
@@ -143,18 +201,5 @@ describe('fields', () => {
 		expect(new NetLicensingTrigger().description.description).toBe(
 			'Starts a workflow when NetLicensing sends an event',
 		);
-	});
-});
-
-describe('payment example', () => {
-	it('stops a payment without a customer before anything is created', async () => {
-		const { default: workflow } = await import('../examples/stripe-payment-to-license.json');
-		const connections = workflow.connections as Record<string, { main: { node: string }[][] }>;
-		const after = (name: string) => connections[name].main[0][0].node;
-		const webhook = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.webhook')!.name;
-		const filter = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.filter')!;
-		expect(after(webhook)).toBe(filter.name);
-		expect(after(filter.name)).toBe('Create Licensee');
-		expect(JSON.stringify(filter.parameters)).toContain('data.object.customer');
 	});
 });

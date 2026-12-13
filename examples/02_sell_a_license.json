@@ -1,0 +1,360 @@
+{
+  "name": "NetLicensing 02 · Sell a license",
+  "nodes": [
+    {
+      "name": "About this example",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -200
+      ],
+      "parameters": {
+        "content": "## What it does\nA customer orders, and gets a license that is valid for 30 days.\nNetLicensing calls a customer a **licensee**.\n\nThe same email orders again: the same licensee gets one more license.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once. The form also needs a **Basic Auth** credential: the local Docker start creates it; otherwise create one on the first node.\n\n## Try it\nClick **Execute workflow**. A form opens: enter a name and an email address. Then check it with **NetLicensing 03**.\n\n**In your shop:** replace the form with your payment trigger.",
+        "width": 540,
+        "height": 640,
+        "color": 4
+      },
+      "id": "55e03d7e-14c5-5e14-8fb6-609fa99516ab"
+    },
+    {
+      "name": "Order form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "authentication": "basicAuth",
+        "formTitle": "Buy the demo app",
+        "formDescription": "A test order. No payment is taken.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "webhookId": "992d4ce0-a511-579f-a57e-2d79905cfd91",
+      "id": "1b01f0ad-a011-566a-a0fb-214a4cb735ca"
+    },
+    {
+      "name": "Read the demo shop",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_demo_setup"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "shop",
+              "condition": "eq",
+              "keyValue": "demo"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "limit": 1
+      },
+      "id": "8b28017e-79e3-5749-958f-19fc14829132"
+    },
+    {
+      "name": "Find the customer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $('Order form').item.json.Email }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "id": "b209b703-01a5-5764-b98a-4786417378a6"
+    },
+    {
+      "name": "Already a customer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9b6d56c7-1da7-5af4-b645-4c7df3fa79e8",
+              "leftValue": "={{ !!$json.licenseeNumber }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "69b953c4-9caa-54fe-839f-257ab91c1aef"
+    },
+    {
+      "name": "Create the customer",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "resource": "licensee",
+        "operation": "create",
+        "parentNumber": "={{ $('Read the demo shop').item.json.productNumber }}",
+        "additionalFields": {
+          "number": "=nlic_customer_{{ $now.toMillis() }}",
+          "name": "={{ $('Order form').item.json.Name }}"
+        }
+      },
+      "id": "fd6ee4cd-7271-548b-9b00-d687924b5f08"
+    },
+    {
+      "name": "Remember the customer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $('Order form').item.json.Email }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $('Order form').item.json.Email }}",
+            "name": "={{ $('Order form').item.json.Name }}",
+            "licenseeNumber": "={{ $json.number }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "licenseeNumber",
+              "displayName": "licenseeNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4db3311-d6b1-5b43-a499-a86fe1c05d3e"
+    },
+    {
+      "name": "Give the customer a license",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "resource": "license",
+        "operation": "create",
+        "parentNumber": "={{ $json.licenseeNumber }}",
+        "licenseTemplateNumber": "={{ $('Read the demo shop').item.json.templateNumber }}",
+        "additionalFields": {
+          "number": "=nlic_license_{{ $now.toMillis() }}",
+          "startDate": "now"
+        }
+      },
+      "id": "42552e62-a314-5590-b6a6-52f15be34b6a"
+    },
+    {
+      "name": "Show the confirmation",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Thank you!",
+        "completionMessage": "=Your customer number is {{ $('Give the customer a license').item.json.licenseeNumber }}.",
+        "options": {}
+      },
+      "webhookId": "c6cd6b95-8e5b-5dab-b98c-e0dd80c6fb0c",
+      "id": "bd91c97f-bab8-559f-8c33-299ce9c84b39"
+    }
+  ],
+  "connections": {
+    "Order form": {
+      "main": [
+        [
+          {
+            "node": "Read the demo shop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the demo shop": {
+      "main": [
+        [
+          {
+            "node": "Find the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the customer": {
+      "main": [
+        [
+          {
+            "node": "Already a customer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already a customer?": {
+      "main": [
+        [
+          {
+            "node": "Give the customer a license",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the customer": {
+      "main": [
+        [
+          {
+            "node": "Remember the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember the customer": {
+      "main": [
+        [
+          {
+            "node": "Give the customer a license",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Give the customer a license": {
+      "main": [
+        [
+          {
+            "node": "Show the confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

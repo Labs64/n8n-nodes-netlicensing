@@ -37,14 +37,60 @@ fi
 if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
   done_dir=/home/node/.n8n/netlicensing-examples
   mkdir -p "$done_dir"
+
+  # n8n has no encryption key before its first start, so the credentials are
+  # created in the background once the server is ready.
+  create_credentials() {
+    until node -e 'fetch("http://127.0.0.1:5678/healthz/readiness").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; do
+      sleep 2
+    done
+    # Creates a credential once. A value set in .env replaces it on every start.
+    # Arguments: id, name, type, value from .env, data as a JavaScript expression.
+    credential() {
+      [ -e "$done_dir/$1" ] && [ -z "$4" ] && return 0
+      file=$(mktemp)
+      node -e 'const [id, name, type, data] = process.argv.slice(1);
+        process.stdout.write(JSON.stringify([{ id, name, type, data: eval(`(${data})`) }]));
+      ' "$1" "$2" "$3" "$5" > "$file"
+      if n8n import:credentials --input="$file"; then
+        touch "$done_dir/$1"
+      else
+        echo "Could not create the credential $2." >&2
+      fi
+      rm -f "$file"
+    }
+
+    if [ -z "${DEMO_FORM_PASSWORD:-}" ] && [ ! -e "$done_dir/nlicDemoForm" ]; then
+      generated=$(node -e 'console.log(require("crypto").randomBytes(9).toString("base64url"))')
+      echo "Password of the example forms: user demo, password $generated"
+    fi
+    export FORM_PASSWORD="${DEMO_FORM_PASSWORD:-${generated:-}}"
+
+    credential nlicDemoApiKey "NetLicensing demo API Key" netLicensingApi \
+      "${NETLICENSING_API_KEY:-}" '{ apiKey: process.env.NETLICENSING_API_KEY || "" }'
+    credential nlicDemoForm "NetLicensing demo form password" httpBasicAuth \
+      "${DEMO_FORM_PASSWORD:-}" '{ user: "demo", password: process.env.FORM_PASSWORD }'
+      echo "The example credentials are ready."
+  }
+  create_credentials &
+
   for file in /opt/netlicensing/examples/*.json; do
     name=$(basename "$file" .json)
     [ -e "$done_dir/$name" ] && continue
-    # The import needs a workflow ID; the examples have none.
+    # The import needs a workflow ID; the examples have none. Keep it short:
+    # above 21 characters n8n silently drops what a trigger stores.
     node -e 'const fs = require("fs");
       const [from, to, id] = process.argv.slice(1);
-      fs.writeFileSync(to, JSON.stringify({ ...JSON.parse(fs.readFileSync(from)), id, active: false }));
-    ' "$file" "/tmp/$name.json" "example-$name"
+      const workflow = JSON.parse(fs.readFileSync(from));
+      for (const node of workflow.nodes) {
+        if (node.type.startsWith("@labs64/")) {
+          node.credentials = { netLicensingApi: { id: "nlicDemoApiKey", name: "NetLicensing demo API Key" } };
+        } else if (node.parameters.authentication === "basicAuth") {
+          node.credentials = { httpBasicAuth: { id: "nlicDemoForm", name: "NetLicensing demo form password" } };
+        }
+      }
+      fs.writeFileSync(to, JSON.stringify({ ...workflow, id, active: false }));
+    ' "$file" "/tmp/$name.json" "example-${name%%_*}"
     if n8n import:workflow --input="/tmp/$name.json"; then
       touch "$done_dir/$name"
     else
@@ -52,5 +98,8 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
     fi
   done
 fi
+
+# n8n itself has no use for the secrets.
+unset NETLICENSING_API_KEY DEMO_FORM_PASSWORD FORM_PASSWORD
 
 exec /docker-entrypoint.sh "$@"

@@ -32,8 +32,8 @@ To have the [example workflows](examples/) in the editor, start with:
 IMPORT_EXAMPLES=true docker compose up
 ```
 
-They are imported unpublished; select your credentials and replace the
-placeholder numbers. Each is imported once, so your edits survive restarts. To
+They are imported unpublished, with their credentials selected: copy
+[.env.example](.env.example) to `.env` and add your test account's API key. Each is imported once, so your edits survive restarts. To
 get the original back, delete it in n8n and remove its file in
 `/home/node/.n8n/netlicensing-examples/`, or start over with
 `docker compose down -v`, which deletes all local n8n data.
@@ -56,9 +56,10 @@ for webhooks. Keep working in the editor at `localhost`. Stop with the same two
   `/`. See [docker/tunnel-proxy.conf](docker/tunnel-proxy.conf).
 - Anyone who has the address can call your published webhooks, so give your own
   Webhook nodes authentication. The NetLicensing trigger checks its secret.
-- The address changes when the tunnel restarts. Restart n8n too; the trigger
-  then replaces its registration. Deactivate workflows before you stop for
-  good, or the registration stays in NetLicensing.
+- The address changes when the tunnel restarts, and n8n does not re-register by
+  itself. Restart n8n too, then unpublish and publish each workflow with a
+  NetLicensing trigger. Unpublish them before you stop for good, or the
+  registration stays in NetLicensing.
 - Cloudflare offers quick tunnels for testing only, and can read the traffic.
   Use a test account.
 

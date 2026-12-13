@@ -1,0 +1,403 @@
+{
+  "name": "NetLicensing 01 · Start here: set up a demo shop",
+  "nodes": [
+    {
+      "name": "About this example",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -200
+      ],
+      "parameters": {
+        "content": "## What it does\nCreates everything the other examples need:\n- a **product**: the software you sell\n- a **product module**: a part of it, with its licensing rule (here: *Subscription*)\n- a **license template**: your price list entry (here: 30 days, 10 EUR)\n\nIt also creates three data tables: `nlic_demo_setup`, `nlic_customers`, `nlic_events`.\n\n## Set up\nEach **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\n## Try it\nClick **Execute workflow**. Then open **NetLicensing 02**.\n\nRunning it again changes nothing. To start over, delete the row in `nlic_demo_setup`.",
+        "width": 540,
+        "height": 640,
+        "color": 4
+      },
+      "id": "a7d150a9-9297-520e-8a8f-1b8a4a3f1e2e"
+    },
+    {
+      "name": "Click Execute workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "ba40e0df-82ab-5972-9be3-92157dd719d3"
+    },
+    {
+      "name": "Table: demo shop",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "nlic_demo_setup",
+        "columns": {
+          "column": [
+            {
+              "name": "shop",
+              "type": "string"
+            },
+            {
+              "name": "productNumber",
+              "type": "string"
+            },
+            {
+              "name": "moduleNumber",
+              "type": "string"
+            },
+            {
+              "name": "templateNumber",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true,
+      "id": "6827e273-0cfe-5338-bc63-7f41c5fcf009"
+    },
+    {
+      "name": "Table: customers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "nlic_customers",
+        "columns": {
+          "column": [
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "licenseeNumber",
+              "type": "string"
+            },
+            {
+              "name": "remindedFor",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true,
+      "id": "5040a816-4868-5e2b-a609-925035729562"
+    },
+    {
+      "name": "Table: events",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "nlic_events",
+        "columns": {
+          "column": [
+            {
+              "name": "event",
+              "type": "string"
+            },
+            {
+              "name": "licenseeNumber",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "receivedAt",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true,
+      "id": "be4cc886-4536-5db1-9999-bd53965d6995"
+    },
+    {
+      "name": "Only if the demo shop is missing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_demo_setup"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "shop",
+              "condition": "eq",
+              "keyValue": "demo"
+            }
+          ]
+        },
+        "matchType": "allConditions"
+      },
+      "id": "8e720c3d-fb2b-53b6-ab3e-eebc452930c4"
+    },
+    {
+      "name": "Create the product",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "resource": "product",
+        "operation": "create",
+        "name": "n8n demo app",
+        "version": "1.0",
+        "additionalFields": {
+          "number": "=nlic_product_{{ $now.toMillis() }}"
+        }
+      },
+      "id": "6e62efcb-f983-57a9-b2e6-f80821848988"
+    },
+    {
+      "name": "Add a subscription module",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "resource": "productModule",
+        "operation": "create",
+        "parentNumber": "={{ $json.number }}",
+        "name": "Pro features",
+        "licensingModel": "Subscription",
+        "additionalFields": {
+          "number": "=nlic_module_{{ $now.toMillis() }}"
+        }
+      },
+      "id": "91b784e7-5fa4-5637-9b92-a23ade2ad4f3"
+    },
+    {
+      "name": "Add a 30-day license template",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "resource": "licenseTemplate",
+        "operation": "create",
+        "parentNumber": "={{ $json.number }}",
+        "name": "Pro for 30 days",
+        "licenseType": "TIMEVOLUME",
+        "additionalFields": {
+          "number": "=nlic_template_{{ $now.toMillis() }}",
+          "timeVolume": 30,
+          "timeVolumePeriod": "DAY",
+          "price": 10,
+          "currency": "EUR"
+        }
+      },
+      "id": "08d1c88d-3baf-5bc2-bf7b-e9d6377113f1"
+    },
+    {
+      "name": "Remember the demo shop",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_demo_setup"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "shop": "demo",
+            "productNumber": "={{ $('Create the product').item.json.number }}",
+            "moduleNumber": "={{ $('Add a subscription module').item.json.number }}",
+            "templateNumber": "={{ $json.number }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "shop",
+              "displayName": "shop",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "productNumber",
+              "displayName": "productNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "moduleNumber",
+              "displayName": "moduleNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "templateNumber",
+              "displayName": "templateNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57b9158d-c81c-5e88-8fc2-6a41f608bd2b"
+    }
+  ],
+  "connections": {
+    "Click Execute workflow": {
+      "main": [
+        [
+          {
+            "node": "Table: demo shop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: demo shop": {
+      "main": [
+        [
+          {
+            "node": "Table: customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: customers": {
+      "main": [
+        [
+          {
+            "node": "Table: events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Table: events": {
+      "main": [
+        [
+          {
+            "node": "Only if the demo shop is missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only if the demo shop is missing": {
+      "main": [
+        [
+          {
+            "node": "Create the product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the product": {
+      "main": [
+        [
+          {
+            "node": "Add a subscription module",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add a subscription module": {
+      "main": [
+        [
+          {
+            "node": "Add a 30-day license template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add a 30-day license template": {
+      "main": [
+        [
+          {
+            "node": "Remember the demo shop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

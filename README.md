@@ -161,16 +161,74 @@ Every request counts towards your plan's [monthly API calls](https://netlicensin
 
 ## Examples
 
-Import a file with **Workflows > Import from File**, select your credential and replace the placeholder numbers.
+Six workflows, from an empty account to a working license flow. Forms stand in
+for your shop, so you need nothing but a NetLicensing account. Each workflow
+explains itself on a sticky note. They keep their data in n8n
+[data tables](https://docs.n8n.io/data/data-tables/), so there are no numbers
+to copy around.
 
-The webhooks in these examples create or block licenses, so they require a **Header Auth** credential: choose a header name and a long random value, and have the caller send it. If your payment provider cannot send a header, replace the webhook with its n8n trigger node, which verifies the provider's signature.
+### Try them
 
-| Workflow | What it does |
-|---|---|
-| [Payment to license](examples/stripe-payment-to-license.json) | creates a licensee, if new, and a license after a payment; a repeated delivery does not create a second license. Payments without a customer are skipped |
-| [Expiry reminder](examples/expiry-reminder.json) | validates all licensees every day; add your own message step |
-| [Refund blocks customer](examples/refund-blocks-customer.json) | deactivates the licensee when a payment is refunded |
-| [Webhook to CRM](examples/webhook-to-crm.json) | looks up the licensee behind a NetLicensing event; add your CRM node |
+1. Import the files from [examples/](examples/) with **Workflows > Import from
+   File**, or start a local n8n that already has them:
+
+   ```sh
+   git clone https://github.com/Labs64/n8n-nodes-netlicensing.git
+   cd n8n-nodes-netlicensing
+   npm ci && npm run build
+   IMPORT_EXAMPLES=true docker compose up
+   ```
+
+2. Add your credentials:
+   - **Local start:** copy `.env.example` to `.env` first and put the API key of
+     a test account in it. The credential **NetLicensing demo API Key** and the
+     form password are then created and selected for you.
+   - **Manual import:** create a **NetLicensing API** credential and, for the
+     forms in 02 to 04, a **Basic Auth** credential. Open each NetLicensing node
+     once, so that it takes the credential, and select Basic Auth on the form
+     nodes.
+3. Run **01**, then **02**, then **03**.
+
+Everything the examples create is prefixed `nlic_`: the data tables in n8n and
+the product, customer and license numbers in your NetLicensing account.
+
+The examples create real entities in your account.
+
+### 01 · Set up a demo shop
+
+Creates a product, a module and a license template, and remembers their numbers. Run it first. [Workflow file](examples/01_setup_demo_shop.json)
+
+![01 · Set up a demo shop](docs/images/01_setup_demo_shop.png)
+
+### 02 · Sell a license
+
+An order form creates the customer (a *licensee*) and gives them a license. [Workflow file](examples/02_sell_a_license.json)
+
+![02 · Sell a license](docs/images/02_sell_a_license.png)
+
+### 03 · Check a license
+
+Asks the question your software asks: may this customer use it? [Workflow file](examples/03_check_a_license.json)
+
+![03 · Check a license](docs/images/03_check_a_license.png)
+
+### 04 · Block a customer after a refund
+
+Takes access away, and gives it back. [Workflow file](examples/04_block_after_refund.json)
+
+![04 · Block a customer after a refund](docs/images/04_block_after_refund.png)
+
+### 05 · Remind before a license expires
+
+A daily run that prepares one reminder per expiry date. [Workflow file](examples/05_remind_before_expiry.json)
+
+![05 · Remind before a license expires](docs/images/05_remind_before_expiry.png)
+
+### 06 · React to NetLicensing events
+
+NetLicensing calls n8n when a licensee or license is created. Needs a public HTTPS address. [Workflow file](examples/06_react_to_events.json)
+
+![06 · React to NetLicensing events](docs/images/06_react_to_events.png)
 
 ## Compatibility
 

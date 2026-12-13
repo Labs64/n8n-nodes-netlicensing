@@ -1,0 +1,292 @@
+{
+  "name": "NetLicensing 03 · Check a license",
+  "nodes": [
+    {
+      "name": "About this example",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -200
+      ],
+      "parameters": {
+        "content": "## What it does\nAnswers the question your software asks: **may this customer use it?**\nNetLicensing calls this **validation**.\n\n## Set up\nOrder once with **NetLicensing 02**. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once. The form also needs a **Basic Auth** credential: the local Docker start creates it; otherwise create one on the first node.\n\n## Try it\nClick **Execute workflow** and enter the email of that order.\n\nOpen **Validate the license** to see the full answer: one entry per module, with `valid` and `expires`.\n\n**Dry Run** is on, so checking changes nothing.",
+        "width": 540,
+        "height": 640,
+        "color": 4
+      },
+      "id": "78b5ea6a-b13c-5d85-b7c8-10b141ec4bb0"
+    },
+    {
+      "name": "Check form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "authentication": "basicAuth",
+        "formTitle": "Check a license",
+        "formDescription": "Enter the email used for the order.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "webhookId": "4ee6828d-49e1-5d64-b9ba-82d54374a957",
+      "id": "aa044426-2e38-575f-ba58-134cd0610f7f"
+    },
+    {
+      "name": "Find the customer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "nlic_customers"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $('Check form').item.json.Email }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "id": "0563c72a-450b-58c2-8704-bef8520442a5"
+    },
+    {
+      "name": "Known customer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bcbf6f5d-1b13-54a9-8843-7d644ffc596a",
+              "leftValue": "={{ !!$json.licenseeNumber }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a20ced3-0c9e-5f50-a3c4-1cce149f1b81"
+    },
+    {
+      "name": "Validate the license",
+      "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
+      "typeVersion": 1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "resource": "licensee",
+        "operation": "validate",
+        "number": "={{ $json.licenseeNumber }}",
+        "moduleParameters": {},
+        "validateOptions": {
+          "dryRun": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "b75277fc-33e5-546d-9767-8e6d179d1db5"
+    },
+    {
+      "name": "License valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "560b0874-6499-5c6c-a675-707616495cef",
+              "leftValue": "={{ Object.values($json.validations ?? {}).some((v) => String(v.valid) === \"true\") }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6938ea13-1deb-564f-82e0-00459fcda082"
+    },
+    {
+      "name": "Show: valid",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -200
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "License is valid",
+        "completionMessage": "The customer may use the software.",
+        "options": {}
+      },
+      "webhookId": "51788c7f-6520-5342-8c14-c8b5c637f6c8",
+      "id": "f86d0d15-d59a-50c9-a507-6eb609cd37b7"
+    },
+    {
+      "name": "Show: not valid",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "License is not valid",
+        "completionMessage": "No license, expired or blocked.",
+        "options": {}
+      },
+      "webhookId": "9617760e-9c0d-597e-8e92-cefdc95513be",
+      "id": "f5985cbb-5440-5797-b954-2c8515e45097"
+    },
+    {
+      "name": "Show: unknown",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        660,
+        160
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Unknown customer",
+        "completionMessage": "There is no order for this email.",
+        "options": {}
+      },
+      "webhookId": "83894fbc-f6d0-51bb-a1ee-acbb06a976b4",
+      "id": "b8649458-05dd-5bc6-b3fd-8fe488a9086b"
+    }
+  ],
+  "connections": {
+    "Check form": {
+      "main": [
+        [
+          {
+            "node": "Find the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the customer": {
+      "main": [
+        [
+          {
+            "node": "Known customer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known customer?": {
+      "main": [
+        [
+          {
+            "node": "Validate the license",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show: unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate the license": {
+      "main": [
+        [
+          {
+            "node": "License valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "License valid?": {
+      "main": [
+        [
+          {
+            "node": "Show: valid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show: not valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
