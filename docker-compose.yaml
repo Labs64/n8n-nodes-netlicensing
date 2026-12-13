@@ -1,14 +1,25 @@
+# Local n8n with this repository's node. Run `npm run build` first.
+# Public webhooks: see docker-compose.tunnel.yaml.
 services:
   n8n:
-    image: n8nio/n8n
+    image: n8nio/n8n:3.5.6
     ports:
-      - "5678:5678"
+      # This computer only, not the local network.
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
     environment:
       - GENERIC_TIMEZONE=Europe/Berlin
       - TZ=Europe/Berlin
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+    entrypoint: ["tini", "--", "/bin/sh", "/opt/local/start-n8n.sh"]
     volumes:
       - n8n_data:/home/node/.n8n
+      - ./docker/start-n8n.sh:/opt/local/start-n8n.sh:ro
+      - ./dist:/opt/netlicensing/dist:ro
+      - ./package.json:/opt/netlicensing/package.json:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 volumes:
   n8n_data:

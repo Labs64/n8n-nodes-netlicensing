@@ -19,6 +19,39 @@ requests from forks and also runs weekly. The demo creates and
 deletes entities on the shared public demo account. How the code is organised
 is described in [AGENTS.md](AGENTS.md).
 
+## Run in Docker, with public webhooks
+
+```sh
+npm run build
+docker compose up    # n8n with this node on http://localhost:5678
+```
+
+NetLicensing cannot call `localhost`. To receive real webhooks, add a
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/);
+it needs no account:
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up
+```
+
+n8n prints `Public webhook address: https://….trycloudflare.com/` and uses it
+for webhooks. Keep working in the editor at `localhost`. Stop with the same two
+`-f` options and `down`.
+
+- Through the tunnel, only `POST` to `/webhook/…` and `/webhook-test/…` gets
+  through, at most 10 a second. The editor, the API, forms and waiting
+  webhooks answer 404. Webhook paths may hold letters, digits, `-`, `_` and
+  `/`. See [docker/tunnel-proxy.conf](docker/tunnel-proxy.conf).
+- Anyone who has the address can call your published webhooks, so give your own
+  Webhook nodes authentication. The NetLicensing trigger checks its secret.
+- The address changes when the tunnel restarts. Restart n8n too; the trigger
+  then replaces its registration. Deactivate workflows before you stop for
+  good, or the registration stays in NetLicensing.
+- Cloudflare offers quick tunnels for testing only, and can read the traffic.
+  Use a test account.
+
+After a change, run `npm run build` and restart the `n8n` service.
+
 ## Not covered by the demo
 
 Check these by hand in a running n8n:

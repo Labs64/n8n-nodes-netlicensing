@@ -1,0 +1,38 @@
+# Adds a public HTTPS address for webhooks, through a Cloudflare quick tunnel:
+#   docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up
+# Only webhook calls get through; the editor stays on localhost.
+services:
+  n8n:
+    environment:
+      - TUNNEL_INFO_URL=http://tunnel-proxy:8081/quicktunnel
+      - N8N_PROXY_HOPS=2
+    depends_on:
+      cloudflared:
+        condition: service_started
+        restart: true
+
+  # The only way from the tunnel to n8n, see docker/tunnel-proxy.conf.
+  tunnel-proxy:
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    volumes:
+      - ./docker/tunnel-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, edge]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    command: tunnel --no-autoupdate --metrics 0.0.0.0:2000 --url http://tunnel-proxy:8080
+    # Not on the default network, so it cannot reach n8n directly.
+    networks: [edge]
+    depends_on: [tunnel-proxy]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  edge:
