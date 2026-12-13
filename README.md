@@ -2,7 +2,7 @@
 
 # NetLicensing Node for n8n
 
-Official n8n community node, built for [Labs64 NetLicensing](https://netlicensing.io).
+Official NetLicensing node for n8n, by [Labs64 NetLicensing](https://netlicensing.io).
 
 [![CI](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/n8n-netlicensing-ci.yml/badge.svg?branch=master)](https://github.com/Labs64/n8n-nodes-netlicensing/actions/workflows/n8n-netlicensing-ci.yml)
 [![npm](https://img.shields.io/npm/v/@labs64/n8n-nodes-netlicensing)](https://www.npmjs.com/package/@labs64/n8n-nodes-netlicensing)
@@ -64,7 +64,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Report | Get |
 | Utility | Get Countries, Get Currencies, Get License Types, Get Licensing Models |
 
-**Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
+On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
 
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 
@@ -126,9 +126,10 @@ A customer with a Floating license needs its Session ID and Action in every vali
 
 - Required fields are shown directly. Add the others under **Additional Fields** or **Update Fields**.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
-- **Get Many** offers **Return All**, **Limit** and **Filters**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
-- Dropdowns list the first 1,000 entries. For more, enter the number as an expression.
-- **Return All** keeps every result in memory. For very large lists, use **Limit** or filter by parent.
+- **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
+- To pick a product, module, licensee or template, search the list or switch to **By Number**. A licensing model is picked from the list or **By Name**.
+- **Return All** keeps every result in memory and stops above 10,000. For longer lists, use **Limit** or filter by parent.
+- Workflows saved on node version 1 keep their dropdowns, which list the first 1,000 entries (use an expression for others), have sorting inside **Filters**, and have no 10,000 limit.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - Dates are ISO 8601, such as `2026-10-30` or `2026-10-30T12:00:00Z`. A price above 0 needs a currency.
 - To remove all volume discounts of a product, add **Volume Discounts** to **Update Fields** and leave it empty.
@@ -146,7 +147,7 @@ Give each workflow the least powerful [API key role](https://netlicensing.io/wik
 | `ROLE_APIKEY_MAINTENANCE` | also changing products, modules and templates |
 | `ROLE_APIKEY_ADMIN` | everything; only when a workflow really needs it |
 
-The dropdown lists need a role that may list those entities. With a smaller role, enter the number as an expression.
+The lists need a role that may list those entities. With a smaller role, use **By Number**.
 
 ## Errors
 

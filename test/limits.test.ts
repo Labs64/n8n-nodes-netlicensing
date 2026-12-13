@@ -84,3 +84,37 @@ describe('list search', () => {
 		expect(found).toEqual({ results: [], paginationToken: '10' });
 	});
 });
+
+describe('Return All on a saved version 1 workflow', () => {
+	async function getMany(typeVersion: number) {
+		const { pages, body } = server(101);
+		const params: Record<string, unknown> = {
+			resource: 'product',
+			operation: 'list',
+			returnAll: true,
+		};
+		const [output] = await new NetLicensing().execute.call({
+			getInputData: () => [{ json: {} }],
+			getCredentials: async () => ({ baseUrl: 'https://api.example/rest', apiKey: 'test' }),
+			getNodeParameter: (name: string, _i: number, fallback?: unknown) =>
+				name in params ? params[name] : fallback,
+			continueOnFail: () => false,
+			getNode: () => ({ name: 'NetLicensing', typeVersion }),
+			helpers: {
+				httpRequestWithAuthentication: async (
+					_credential: string,
+					options: { qs: { filter: string } },
+				) => ({ statusCode: 200, body: body(options.qs.filter) }),
+			},
+		} as never);
+		return { output, pages };
+	}
+
+	it('still returns everything', async () => {
+		expect((await getMany(1)).output).toHaveLength(101);
+	});
+
+	it('is capped on version 2', async () => {
+		await expect(getMany(2)).rejects.toThrow(/10,000/);
+	});
+});

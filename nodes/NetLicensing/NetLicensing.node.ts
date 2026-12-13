@@ -777,7 +777,7 @@ export class NetLicensing implements INodeType {
 					const limit = (this.getNodeParameter('returnAll', i, false) as boolean)
 						? Infinity
 						: (this.getNodeParameter('limit', i, 50) as number);
-					(await listItems(send, resource, operation, filter, limit)).forEach(push);
+					(await listItems(send, resource, operation, filter, limit, version2)).forEach(push);
 					continue;
 				}
 

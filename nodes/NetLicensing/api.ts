@@ -156,7 +156,8 @@ const NUMERIC = new Set([
 const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed: 'dateClosed' };
 
 // Identifiers and free text stay as sent, even when they read like a boolean.
-const TEXT = /^(number|name|aliases|description|version|licensingInfo|promoCode|parentfeature|parentFeature)$|(Number|Name)$/;
+const TEXT =
+	/^(number|name|aliases|description|version|licensingInfo|promoCode|parentfeature|parentFeature)$|(Number|Name)$/;
 
 function convert(name: string, value: string | null): unknown {
 	if ((value === 'true' || value === 'false') && !TEXT.test(name)) return value === 'true';
@@ -179,10 +180,18 @@ export function toEntity(item: Item): Entity {
 	return out;
 }
 
-/** Hides the secret of webhooks that the trigger registered. */
+/** The shape of the secret the trigger generates: 32 random bytes in hex. */
+const TRIGGER_SECRET = /[?&]secret=[0-9a-f]{64}(?![^&#])/;
+
+/**
+ * Hides the secret of webhooks that the trigger registered, also after they were
+ * renamed. Other secrets belong to the user and stay, so that reading and writing
+ * back a notification does not overwrite them.
+ */
 export function redactSecret(entity: Entity): Entity {
 	const { name, endpoint } = entity;
-	if (typeof endpoint !== 'string' || !String(name).startsWith('n8n ')) return entity;
+	if (typeof endpoint !== 'string') return entity;
+	if (!String(name).startsWith('n8n ') && !TRIGGER_SECRET.test(endpoint)) return entity;
 	return { ...entity, endpoint: endpoint.replace(/([?&]secret=)[^&]*/, '$1***') };
 }
 
@@ -355,11 +364,13 @@ export async function listItems(
 	operation: string,
 	filter: Record<string, string>,
 	limit = Infinity,
+	/** Off for saved version 1 workflows, which keep reading every page. */
+	capped = true,
 ): Promise<Entity[]> {
 	const all: Entity[] = [];
 	for (let page = 0; all.length < limit; page++) {
 		const { items, totalPages } = await listPage(send, resource, operation, page, filter);
-		if (limit === Infinity && totalPages > MAX_PAGES) {
+		if (capped && limit === Infinity && totalPages > MAX_PAGES) {
 			throw new Error(
 				'Return All stops at 10,000 results, and there are more. Narrow the list with Filters, or set a Limit.',
 			);
@@ -381,6 +392,14 @@ export async function executeOperation(
 	const one = async (request: ApiRequest) => itemsOf(await call(send, request), type)[0] ?? {};
 	const target = () => `${path}/${encodeURIComponent(requireParam(params.number, 'number'))}`;
 	const properties = () => toParams(params.properties ?? {});
+
+	// Reading a notification masks secrets; writing the mask back would replace the real one.
+	if (
+		resource === 'notification' &&
+		/[?&]secret=\*\*\*/.test(String(params.properties?.endpoint))
+	) {
+		throw new Error('The secret in the Endpoint is masked as ***. Enter the whole Endpoint again.');
+	}
 
 	switch (operation) {
 		case 'get':

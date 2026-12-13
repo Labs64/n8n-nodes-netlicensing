@@ -63,7 +63,10 @@ jobs:
 
       # Load every file n8n is told to load, so a wrong path fails the build
       - name: Verify package entry points
-        run: node -e "const { n8n } = require('./package.json'); for (const file of [...n8n.nodes, ...n8n.credentials]) require('./' + file)"
+        run: |
+          node -e "const { n8n } = require('./package.json'); for (const file of [...n8n.nodes, ...n8n.credentials]) require('./' + file)"
+          # n8n reads categories and documentation links from the file next to each node
+          node -e "const { n8n } = require('./package.json'); for (const file of n8n.nodes) require('./' + file + 'on')"
 
       - name: Run n8n's verification scanner
         if: matrix.node-version == 24

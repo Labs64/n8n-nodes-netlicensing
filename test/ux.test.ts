@@ -237,3 +237,53 @@ describe('placeholders', () => {
 		for (const placeholder of texts) expect(placeholder).toMatch(/^(e\.g\. |Add )/);
 	});
 });
+
+describe('simplified promo code result', () => {
+	const template = Object.fromEntries(
+		[
+			'number',
+			'name',
+			'active',
+			'licenseType',
+			'price',
+			'currency',
+			'productModuleNumber',
+			'automatic',
+			'hidden',
+			'promoCode',
+			'discountType',
+			'discountAmount',
+			'discountCurrency',
+			'minCartTotal',
+			'startDate',
+			'endDate',
+		].map((name) => [name, `v-${name}`]),
+	);
+	const resolve = {
+		resource: 'product',
+		operation: 'resolveDiscount',
+		number: 'P1',
+		promoCode: 'X',
+	};
+	const items = [{ ...entity(template), type: 'LicenseTemplate' }];
+
+	it('keeps the discount, in at most ten fields', async () => {
+		const [result] = (await run({ ...resolve, simplify: true }, 2, items)).output;
+		expect(result).toMatchObject({
+			discountType: 'v-discountType',
+			discountAmount: 'v-discountAmount',
+			discountCurrency: 'v-discountCurrency',
+		});
+		expect(Object.keys(result).length).toBeLessThanOrEqual(10);
+	});
+
+	it('lets an AI tool select the remaining discount fields', async () => {
+		const picked = { ...resolve, output: 'selected', outputFields: ['startDate', 'endDate'] };
+		const [result] = (await run(picked, 2, items)).output;
+		expect(result).toEqual({ number: 'v-number', startDate: 'v-startDate', endDate: 'v-endDate' });
+		const offered = properties(2)
+			.filter((p) => p.name === 'outputFields')
+			.flatMap((p) => (p.options ?? []).map((o) => (o as { value: string }).value));
+		expect(offered).toEqual(expect.arrayContaining(['promoCode', 'minCartTotal', 'usedQuantity']));
+	});
+});

@@ -63,7 +63,7 @@
     "url": "git+https://github.com/Labs64/n8n-nodes-netlicensing.git"
   },
   "scripts": {
-    "build": "n8n-node build",
+    "build": "n8n-node build && node -e \"const fs = require('fs'); for (const file of fs.globSync('nodes/*/*.node.json')) fs.cpSync(file, 'dist/' + file)\"",
     "check": "npm run lint:typecheck && npm run test:coverage && npm run build",
     "demo": "vitest run -c vitest.demo.config.mjs",
     "dev": "n8n-node dev",

@@ -127,6 +127,18 @@ const SIMPLE_FIELDS: Record<string, string[]> = {
 		'timeVolumePeriod',
 		'automatic',
 	],
+	discount: [
+		'number',
+		'name',
+		'promoCode',
+		'discountType',
+		'discountAmount',
+		'discountCurrency',
+		'minCartTotal',
+		'price',
+		'currency',
+		'productModuleNumber',
+	],
 	licensee: [
 		'number',
 		'name',
@@ -185,7 +197,15 @@ const MORE_FIELDS: Record<string, string[]> = {
 		'maxSessions',
 		'productModuleName',
 		'quantity',
+		'discountAmount',
+		'discountCurrency',
+		'discountType',
+		'endDate',
+		'minCartTotal',
+		'promoCode',
+		'startDate',
 	],
+	discount: ['active', 'endDate', 'licenseType', 'startDate'],
 	licensee: [],
 	license: [
 		'gracePeriod',
@@ -194,6 +214,7 @@ const MORE_FIELDS: Record<string, string[]> = {
 		'parentFeature',
 		'productModuleNumber',
 		'quantity',
+		'usedQuantity',
 	],
 	transaction: [
 		'discount',
@@ -219,12 +240,10 @@ const ENTITY_OPERATIONS = ['get', 'list', 'create', 'update', 'activate', 'deact
 
 /** Where an operation returns entities with more than ten fields, and of which kind. */
 const RETURNS: Array<[kind: string, resource: string, operations: string[]]> = [
-	...Object.keys(SIMPLE_FIELDS).map((kind): [string, string, string[]] => [
-		kind,
-		kind,
-		ENTITY_OPERATIONS,
-	]),
-	['licenseTemplate', 'product', ['resolveDiscount']],
+	...Object.keys(SIMPLE_FIELDS)
+		.filter((kind) => kind !== 'discount')
+		.map((kind): [string, string, string[]] => [kind, kind, ENTITY_OPERATIONS]),
+	['discount', 'product', ['resolveDiscount']],
 	['license', 'bundle', ['obtain']],
 ];
 

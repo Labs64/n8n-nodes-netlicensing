@@ -142,17 +142,20 @@ describe('example workflows', () => {
 		}
 	});
 
-	it.each(entries)('%s prefixes its tables and NetLicensing numbers with nlic_', (_file, { nodes }) => {
-		for (const { type, parameters } of nodes) {
-			const table = (parameters.dataTableId as { value: string } | undefined)?.value;
-			const created = type === 'n8n-nodes-base.dataTable' ? parameters.tableName : undefined;
-			for (const name of [table, created].filter(Boolean)) expect(name).toMatch(/^nlic_/);
-			if (type.endsWith('.netLicensing') && parameters.operation === 'create') {
-				const fields = parameters.additionalFields as { number?: string };
-				expect(fields.number).toMatch(/^=nlic_/);
+	it.each(entries)(
+		'%s prefixes its tables and NetLicensing numbers with nlic_',
+		(_file, { nodes }) => {
+			for (const { type, parameters } of nodes) {
+				const table = (parameters.dataTableId as { value: string } | undefined)?.value;
+				const created = type === 'n8n-nodes-base.dataTable' ? parameters.tableName : undefined;
+				for (const name of [table, created].filter(Boolean)) expect(name).toMatch(/^nlic_/);
+				if (type.endsWith('.netLicensing') && parameters.operation === 'create') {
+					const fields = parameters.additionalFields as { number?: string };
+					expect(fields.number).toMatch(/^=nlic_/);
+				}
 			}
-		}
-	});
+		},
+	);
 
 	it.each(entries)('%s connects only nodes it has', (_file, { nodes, connections }) => {
 		const names = nodes.map((n) => n.name);
@@ -209,17 +212,51 @@ describe('example workflows use node version 2', () => {
 		nodes: Array<{ type: string; typeVersion: number; parameters: Record<string, unknown> }>;
 	}>('../examples/*.json', { eager: true, import: 'default' });
 
-	it.each(Object.entries(examples))('%s picks entities with resource locators', (_file, { nodes }) => {
-		for (const node of nodes.filter((n) => n.type.endsWith('.netLicensing'))) {
-			expect(node.typeVersion).toBe(2);
-			const fields = node.parameters.additionalFields as Record<string, unknown> | undefined;
-			for (const value of [
-				node.parameters.parentNumber,
-				node.parameters.licenseTemplateNumber,
-				node.parameters.licensingModel ?? fields?.licensingModel,
-			]) {
-				if (value !== undefined) expect(value).toMatchObject({ __rl: true });
+	it.each(Object.entries(examples))(
+		'%s picks entities with resource locators',
+		(_file, { nodes }) => {
+			for (const node of nodes.filter((n) => n.type.endsWith('.netLicensing'))) {
+				expect(node.typeVersion).toBe(2);
+				const fields = node.parameters.additionalFields as Record<string, unknown> | undefined;
+				for (const value of [
+					node.parameters.parentNumber,
+					node.parameters.licenseTemplateNumber,
+					node.parameters.licensingModel ?? fields?.licensingModel,
+				]) {
+					if (value !== undefined) expect(value).toMatchObject({ __rl: true });
+				}
 			}
-		}
+		},
+	);
+});
+
+describe('example workflows handle what goes wrong', () => {
+	type Example = {
+		nodes: Array<{ name: string; parameters: Record<string, unknown> }>;
+		connections: Record<string, { main: Array<Array<{ node: string }>> }>;
+	};
+	const examples = import.meta.glob<Example>('../examples/*.json', {
+		eager: true,
+		import: 'default',
+	});
+
+	it('05 notes the reminder from the reminder itself, so a send step may sit between', () => {
+		const { nodes } = examples['../examples/05_remind_before_expiry.json'];
+		const note = JSON.stringify(
+			nodes.find((n) => n.name === 'Note that they were reminded')!.parameters,
+		);
+		expect(note).not.toContain('$json.');
+		expect(note).toContain("$('Write the reminder').item.json.to");
+		expect(note).toContain("$('Write the reminder').item.json.expires");
+	});
+
+	it('03 says it could not check, instead of "not valid", when the call fails', () => {
+		const { connections, nodes } = examples['../examples/03_check_a_license.json'];
+		const next = (from: string, output = 0) => connections[from].main[output][0].node;
+		expect(next('Validate the license')).toBe('Check failed?');
+		expect(next('Check failed?', 0)).toBe('Show: could not check');
+		expect(next('Check failed?', 1)).toBe('License valid?');
+		const failed = nodes.find((n) => n.name === 'Check failed?')!;
+		expect(JSON.stringify(failed.parameters)).toContain('$json.error');
 	});
 });

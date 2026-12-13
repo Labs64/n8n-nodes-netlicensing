@@ -269,6 +269,8 @@ const payload = text('Payload', 'payload', 'Template of the body sent with the n
 interface ResourceFields {
 	/** Shown directly on create. */
 	required?: INodeProperties[];
+	/** Sent on create like the required ones, but shown only for some choices. */
+	alsoSent?: string[];
 	createOptional?: INodeProperties[];
 	update?: INodeProperties[];
 }
@@ -304,6 +306,7 @@ const FIELDS: Record<string, ResourceFields> = {
 	},
 	token: {
 		required: [tokenType],
+		alsoSent: ['licenseeNumber', 'apiKeyRole'],
 		createOptional: tokenFields,
 	},
 	transaction: {
@@ -328,7 +331,10 @@ const FIELDS: Record<string, ResourceFields> = {
 
 /** Names of the fields shown directly on create, per resource. */
 export const REQUIRED_FIELDS: Record<string, string[]> = Object.fromEntries(
-	Object.entries(FIELDS).map(([resource, f]) => [resource, (f.required ?? []).map((p) => p.name)]),
+	Object.entries(FIELDS).map(([resource, f]) => [
+		resource,
+		[...(f.required ?? []).map((p) => p.name), ...(f.alsoSent ?? [])],
+	]),
 );
 
 const customProperties: INodeProperties = {
@@ -382,7 +388,6 @@ export const entityFields: INodeProperties[] = Object.entries(FIELDS).flatMap(([
 			},
 			{ ...apiKeyRole, displayOptions: { show: { ...show, tokenType: ['APIKEY'] } } },
 		);
-		REQUIRED_FIELDS.token = ['tokenType', 'licenseeNumber', 'apiKeyRole'];
 	}
 	if (f.createOptional) {
 		out.push(collection('Additional Fields', 'additionalFields', resource, 'create', f.createOptional));

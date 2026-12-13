@@ -5,6 +5,7 @@ import {
 	executeOperation,
 	groupModuleParameters,
 	listItems,
+	redactSecret,
 	OPERATIONS,
 	type ApiRequest,
 	toEntity,
@@ -380,5 +381,31 @@ describe('pricing table errors', () => {
 				number: 'M1',
 			}),
 		).rejects.toThrow(text);
+	});
+});
+
+describe('trigger secret in a renamed notification', () => {
+	const ours = 'a1'.repeat(32);
+
+	it('is masked whatever the notification is called', () => {
+		const entity = { name: 'My CRM hook', endpoint: `https://n8n.example/webhook/x?secret=${ours}&v=1` };
+		expect(redactSecret(entity).endpoint).toBe('https://n8n.example/webhook/x?secret=***&v=1');
+	});
+
+	it('leaves the secret of a notification the user set up alone', () => {
+		const entity = { name: 'My CRM hook', endpoint: 'https://crm.example/in?secret=their-own' };
+		expect(redactSecret(entity)).toEqual(entity);
+	});
+});
+
+describe('a masked secret', () => {
+	const endpoint = 'https://crm.example/in?secret=***';
+
+	it.each(['create', 'update'])('is never written back by %s', async (operation) => {
+		const send = vi.fn();
+		await expect(
+			executeOperation(send, 'notification', operation, { number: 'N1', properties: { endpoint } }),
+		).rejects.toThrow(/\*\*\*.*Endpoint/);
+		expect(send).not.toHaveBeenCalled();
 	});
 });

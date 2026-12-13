@@ -133,8 +133,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        880,
-        -100
+        1100,
+        -60
       ],
       "parameters": {
         "conditions": {
@@ -167,8 +167,8 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 1,
       "position": [
-        1100,
-        -200
+        1320,
+        -160
       ],
       "parameters": {
         "operation": "completion",
@@ -184,8 +184,8 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 1,
       "position": [
-        1100,
-        0
+        1320,
+        40
       ],
       "parameters": {
         "operation": "completion",
@@ -212,6 +212,57 @@
       },
       "webhookId": "83894fbc-f6d0-51bb-a1ee-acbb06a976b4",
       "id": "b8649458-05dd-5bc6-b3fd-8fe488a9086b"
+    },
+    {
+      "name": "Check failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9c4e4a4d-668c-5a6e-b297-658e6f45fe1a",
+              "leftValue": "={{ !!$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "277154a6-71ca-508a-92e2-aa830a3223d9"
+    },
+    {
+      "name": "Show: could not check",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -300
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Could not check the license",
+        "completionMessage": "Please try again later. This says nothing about your license.",
+        "options": {}
+      },
+      "webhookId": "6dff9ea5-d48b-5bf0-8113-97aad3cce7c6",
+      "id": "066c4f7e-2859-5fdc-8410-22b29e2c5a4a"
     }
   ],
   "connections": {
@@ -259,7 +310,7 @@
       "main": [
         [
           {
-            "node": "License valid?",
+            "node": "Check failed?",
             "type": "main",
             "index": 0
           }
@@ -278,6 +329,24 @@
         [
           {
             "node": "Show: not valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check failed?": {
+      "main": [
+        [
+          {
+            "node": "Show: could not check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "License valid?",
             "type": "main",
             "index": 0
           }

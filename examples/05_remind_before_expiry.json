@@ -213,7 +213,7 @@
             {
               "keyName": "email",
               "condition": "eq",
-              "keyValue": "={{ $json.to }}"
+              "keyValue": "={{ $('Write the reminder').item.json.to }}"
             }
           ]
         },
@@ -221,7 +221,7 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "remindedFor": "={{ $json.expires }}"
+            "remindedFor": "={{ $('Write the reminder').item.json.expires }}"
           },
           "matchingColumns": [],
           "schema": [
