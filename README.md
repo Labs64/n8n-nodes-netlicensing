@@ -64,7 +64,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Report | Get |
 | Utility | Get Countries, Get Currencies, Get License Types, Get Licensing Models |
 
-**Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
+**Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
 
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 
@@ -81,7 +81,11 @@ The node passes the [notification payload](https://netlicensing.io/wiki/notifica
 
 - **Events** filtering reads the event name from the standard payload.
 - On activation the node checks the registration and replaces it if it was changed or removed. After deleting it in NetLicensing, deactivate and activate the workflow.
-- The webhook URL carries a secret, because NetLicensing notifications cannot send custom headers. It can appear in the access logs of your n8n or proxy. Deactivate and activate the workflow to replace it.
+- **Webhook secret.** NetLicensing notifications cannot send custom headers and are not signed, so the node proves where a call comes from with a secret in the webhook URL:
+  - it is 32 random bytes, new at every activation, and compared in constant time;
+  - requests without it are refused with HTTP 401;
+  - it is left out of the workflow data, and masked when the NetLicensing node reads notifications;
+  - it can appear in the access logs of your n8n or proxy. Keep those logs private, and deactivate and activate the workflow to replace it.
 
 NetLicensing does not guarantee delivery and may deliver a notification twice. Make steps that create or charge something safe to repeat.
 

@@ -327,6 +327,28 @@ export function buildFilter(fields: Record<string, unknown>): Record<string, str
 }
 
 /** Reads list pages until the server has no more or the limit is reached. */
+/**
+ * The most pages "Return All" reads: 10,000 entities. They are all held in
+ * memory until the node is done, and each page is a request against the plan.
+ */
+const MAX_PAGES = 100;
+
+/** One page of a list, counted from 0. */
+export async function listPage(
+	send: Send,
+	resource: string,
+	operation: string,
+	page: number,
+	filter: Record<string, string> = {},
+): Promise<Page> {
+	const target = resourceFor(resource, operation);
+	// These utility lists are not paged.
+	if (['listCurrencies', 'listLicenseTypes', 'listLicensingModels'].includes(operation)) {
+		return { items: (await readPage(send, target, {})).items, totalPages: 1 };
+	}
+	return await readPage(send, target, { ...filter, page, items: PAGE_SIZE });
+}
+
 export async function listItems(
 	send: Send,
 	resource: string,
@@ -334,18 +356,14 @@ export async function listItems(
 	filter: Record<string, string>,
 	limit = Infinity,
 ): Promise<Entity[]> {
-	const target = resourceFor(resource, operation);
-	// These utility lists are not paged.
-	if (['listCurrencies', 'listLicenseTypes', 'listLicensingModels'].includes(operation)) {
-		return (await readPage(send, target, {})).items.slice(0, limit);
-	}
 	const all: Entity[] = [];
 	for (let page = 0; all.length < limit; page++) {
-		const { items, totalPages } = await readPage(send, target, {
-			...filter,
-			page,
-			items: PAGE_SIZE,
-		});
+		const { items, totalPages } = await listPage(send, resource, operation, page, filter);
+		if (limit === Infinity && totalPages > MAX_PAGES) {
+			throw new Error(
+				'Return All stops at 10,000 results, and there are more. Narrow the list with Filters, or set a Limit.',
+			);
+		}
 		all.push(...items);
 		if (items.length === 0 || page + 1 >= totalPages) break;
 	}

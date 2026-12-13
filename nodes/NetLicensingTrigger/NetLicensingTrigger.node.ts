@@ -56,6 +56,8 @@ function eventName(body: Record<string, unknown>): string | undefined {
  * On activation the node registers a Notification with a random secret in
  * the endpoint URL; requests without that secret are rejected. A
  * Notification created by hand therefore does not work with this node.
+ * The secret is in the URL because NetLicensing sends no custom headers and
+ * does not sign its notifications.
  *
  * It asks for the standard payload ("{$}"), which names the event in
  * entities.Event[0].name. The body is passed through unchanged.

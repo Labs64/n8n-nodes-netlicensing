@@ -3,6 +3,7 @@ import {
 	NodeConnectionTypes,
 	type IExecuteFunctions,
 	type ILoadOptionsFunctions,
+	type INodeListSearchResult,
 	type INodeExecutionData,
 	type INodePropertyOptions,
 	type INodeType,
@@ -18,6 +19,7 @@ import {
 	executeOperation,
 	groupModuleParameters,
 	listItems,
+	listPage,
 	NetLicensingError,
 	OPERATIONS,
 	redactSecret,
@@ -346,13 +348,39 @@ async function loadOptionsFor(
 ): Promise<INodePropertyOptions[]> {
 	const send = await createSend(this);
 	const items = await listItems(send, resource, operation, {}, 1000);
-	return items.map((item) => {
-		const value = String(item.number ?? item.name);
-		return {
-			name: item.name && item.number ? `${item.name} (${item.number})` : value,
-			value,
-		};
-	});
+	return items.map(toOption);
+}
+
+function toOption(item: Record<string, unknown>) {
+	const value = String(item.number ?? item.name);
+	return { name: item.name && item.number ? `${item.name} (${item.number})` : value, value };
+}
+
+/** How many pages one search request reads while nothing matches. */
+const SEARCH_PAGES = 10;
+
+/**
+ * The list of a resource locator, loaded a page at a time. The API cannot search
+ * by name, so pages are read until one has a match.
+ */
+async function searchList(
+	this: ILoadOptionsFunctions,
+	resource: string,
+	operation = 'list',
+	query = '',
+	token?: string,
+): Promise<INodeListSearchResult> {
+	const send = await createSend(this);
+	const wanted = query.toLowerCase();
+	let page = Number(token ?? 0);
+	for (let read = 1; ; read++, page++) {
+		const { items, totalPages } = await listPage(send, resource, operation, page);
+		const results = items.map(toOption).filter((o) => o.name.toLowerCase().includes(wanted));
+		if (items.length === 0 || page + 1 >= totalPages) return { results };
+		if (results.length > 0 || read === SEARCH_PAGES) {
+			return { results, paginationToken: String(page + 1) };
+		}
+	}
 }
 
 /** The list searches behind the resource locators of version 2. */
@@ -369,12 +397,8 @@ const listSearch = Object.fromEntries(
 					}[loader as 'getProducts']!;
 		return [
 			search,
-			async function (this: ILoadOptionsFunctions, query?: string) {
-				const all = await loadOptionsFor.call(this, resource, operation);
-				const wanted = (query ?? '').toLowerCase();
-				return {
-					results: all.filter((option) => option.name.toLowerCase().includes(wanted)),
-				};
+			async function (this: ILoadOptionsFunctions, query?: string, token?: string) {
+				return await searchList.call(this, resource, operation, query, token);
 			},
 		];
 	}),
