@@ -9,6 +9,9 @@ services:
     environment:
       - GENERIC_TIMEZONE=Europe/Berlin
       - TZ=Europe/Berlin
+      # The links n8n shows use the port published above, not the one inside the container.
+      - N8N_WEBHOOK_URL=http://localhost:${N8N_PORT:-5678}/
+      - N8N_EDITOR_BASE_URL=http://localhost:${N8N_PORT:-5678}/
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
       - N8N_DIAGNOSTICS_ENABLED=false

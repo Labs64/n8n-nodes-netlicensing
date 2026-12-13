@@ -360,8 +360,11 @@ function toOption(item: Record<string, unknown>) {
 	return { name: item.name && item.number ? `${item.name} (${detail})` : value, value };
 }
 
-/** How many pages one search request reads while nothing matches. */
-const SEARCH_PAGES = 10;
+/**
+ * How many pages one search request reads while nothing matches: 10,000 entries, as far as Return
+ * All goes. n8n asks for no further page when a search comes back empty.
+ */
+const SEARCH_PAGES = 100;
 
 /**
  * The list of a resource locator, loaded a page at a time. The API cannot search

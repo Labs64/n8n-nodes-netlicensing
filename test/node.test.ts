@@ -264,6 +264,18 @@ describe('example workflows handle what goes wrong', () => {
 		expect(JSON.stringify(failed.parameters)).toContain('$json.error');
 	});
 
+	it('gives the links n8n builds the port that docker compose publishes', () => {
+		const [compose] = Object.values(
+			import.meta.glob<string>('../docker-compose.yaml', {
+				eager: true,
+				query: '?raw',
+				import: 'default',
+			}),
+		);
+		expect(compose).toContain('- N8N_WEBHOOK_URL=http://localhost:${N8N_PORT:-5678}/\n');
+		expect(compose).toContain('- N8N_EDITOR_BASE_URL=http://localhost:${N8N_PORT:-5678}/\n');
+	});
+
 	it('03 says "not valid" when the service refuses the customer (HTTP 400 or 404)', () => {
 		const { nodes } = examples['../examples/03_check_a_license.json'];
 		const { conditions } = nodes.find((n) => n.name === 'Check failed?')!.parameters.conditions as {

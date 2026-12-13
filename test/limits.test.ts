@@ -78,10 +78,16 @@ describe('list search', () => {
 		expect(found).toMatchObject({ results: [{ value: 'P4' }], paginationToken: '5' });
 	});
 
-	it('gives up after ten pages without a match, keeping the place', async () => {
-		const { found, pages } = await search(30, 'nothing');
-		expect(pages).toHaveLength(10);
-		expect(found).toEqual({ results: [], paginationToken: '10' });
+	it('finds an entry past the first 1,000 in one request', async () => {
+		// n8n asks for no further page when a search comes back empty.
+		const { found } = await search(30, 'item 24');
+		expect(found.results).toEqual([{ name: 'Item 24 (P24)', value: 'P24' }]);
+	});
+
+	it('gives up after 100 pages without a match, keeping the place', async () => {
+		const { found, pages } = await search(130, 'nothing');
+		expect(pages).toHaveLength(100);
+		expect(found).toEqual({ results: [], paginationToken: '100' });
 	});
 });
 
