@@ -12,12 +12,14 @@ services:
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
       - N8N_DIAGNOSTICS_ENABLED=false
+      - IMPORT_EXAMPLES=${IMPORT_EXAMPLES:-false}
     entrypoint: ["tini", "--", "/bin/sh", "/opt/local/start-n8n.sh"]
     volumes:
       - n8n_data:/home/node/.n8n
       - ./docker/start-n8n.sh:/opt/local/start-n8n.sh:ro
       - ./dist:/opt/netlicensing/dist:ro
       - ./package.json:/opt/netlicensing/package.json:ro
+      - ./examples:/opt/netlicensing/examples:ro
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped

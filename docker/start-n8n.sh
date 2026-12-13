@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs the node built in dist/ and, with the tunnel, sets N8N_WEBHOOK_URL.
+# Installs the node built in dist/, imports the examples if asked and, with the
+# tunnel, sets N8N_WEBHOOK_URL.
 set -eu
 
 if [ ! -d /opt/netlicensing/dist/nodes ]; then
@@ -30,6 +31,26 @@ if [ -n "${TUNNEL_INFO_URL:-}" ]; then
   done
   export N8N_WEBHOOK_URL="https://$host/"
   echo "Public webhook address: $N8N_WEBHOOK_URL"
+fi
+
+# Each example is imported once, so that a restart does not undo your edits.
+if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
+  done_dir=/home/node/.n8n/netlicensing-examples
+  mkdir -p "$done_dir"
+  for file in /opt/netlicensing/examples/*.json; do
+    name=$(basename "$file" .json)
+    [ -e "$done_dir/$name" ] && continue
+    # The import needs a workflow ID; the examples have none.
+    node -e 'const fs = require("fs");
+      const [from, to, id] = process.argv.slice(1);
+      fs.writeFileSync(to, JSON.stringify({ ...JSON.parse(fs.readFileSync(from)), id, active: false }));
+    ' "$file" "/tmp/$name.json" "example-$name"
+    if n8n import:workflow --input="/tmp/$name.json"; then
+      touch "$done_dir/$name"
+    else
+      echo "Could not import the example $name." >&2
+    fi
+  done
 fi
 
 exec /docker-entrypoint.sh "$@"

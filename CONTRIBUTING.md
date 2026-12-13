@@ -26,6 +26,18 @@ npm run build
 docker compose up    # n8n with this node on http://localhost:5678
 ```
 
+To have the [example workflows](examples/) in the editor, start with:
+
+```sh
+IMPORT_EXAMPLES=true docker compose up
+```
+
+They are imported unpublished; select your credentials and replace the
+placeholder numbers. Each is imported once, so your edits survive restarts. To
+get the original back, delete it in n8n and remove its file in
+`/home/node/.n8n/netlicensing-examples/`, or start over with
+`docker compose down -v`, which deletes all local n8n data.
+
 NetLicensing cannot call `localhost`. To receive real webhooks, add a
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/);
 it needs no account:
