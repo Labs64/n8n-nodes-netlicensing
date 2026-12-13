@@ -1,0 +1,239 @@
+import { NodeHelpers, type INodeProperties } from 'n8n-workflow';
+import { describe, expect, it, vi } from 'vitest';
+import { NetLicensing } from '../nodes/NetLicensing/NetLicensing.node';
+
+const node = new NetLicensing();
+const { description } = node;
+
+/** The parameters n8n itself would show and fill for a node. */
+function shown(values: Record<string, unknown>, typeVersion: number, tool = false) {
+	return NodeHelpers.getNodeParameters(
+		description.properties,
+		values as never,
+		true,
+		false,
+		{ typeVersion } as never,
+		{
+			...description,
+			name: tool ? 'netLicensingTool' : 'netLicensing',
+		} as never,
+	) as Record<string, unknown>;
+}
+
+/** Every property, nested ones included, that a node of this version can show. */
+function properties(typeVersion: number): INodeProperties[] {
+	const out: INodeProperties[] = [];
+	const walk = (list: INodeProperties[]) => {
+		for (const p of list) {
+			const versions = p.displayOptions?.show?.['@version'];
+			if (versions && !versions.includes(typeVersion)) continue;
+			out.push(p);
+			for (const option of (p.options ?? []) as Array<Record<string, unknown>>) {
+				if ('type' in option) walk([option as unknown as INodeProperties]);
+				if ('values' in option) walk(option.values as INodeProperties[]);
+			}
+		}
+	};
+	walk(description.properties);
+	return out;
+}
+
+const entity = (fields: Record<string, string>) => ({
+	type: 'Licensee',
+	property: Object.entries(fields).map(([name, value]) => ({ name, value })),
+});
+
+const LICENSEE = Object.fromEntries(
+	[
+		'number',
+		'name',
+		'active',
+		'productNumber',
+		'aliases',
+		'markedForTransfer',
+		'inUse',
+		'warningLevelSummary',
+		'city',
+		'zip',
+		'country',
+		'phone',
+	].map((name) => [name, `v-${name}`]),
+);
+
+async function run(
+	params: Record<string, unknown>,
+	typeVersion: number,
+	items = [entity(LICENSEE)],
+) {
+	const request = vi.fn<(credential: string, options: Record<string, unknown>) => Promise<object>>(
+		async () => ({
+			statusCode: 200,
+			body: { items: { item: items, totalpages: '1' } },
+		}),
+	);
+	const context = {
+		getInputData: () => [{ json: {} }],
+		getCredentials: async () => ({
+			baseUrl: 'https://api.example/rest',
+			apiKey: 'test',
+		}),
+		getNodeParameter: (name: string, _i: number, fallback?: unknown) =>
+			name in params ? params[name] : fallback,
+		continueOnFail: () => false,
+		getNode: () => ({ name: 'NetLicensing', typeVersion }),
+		helpers: { httpRequestWithAuthentication: request },
+	};
+	const [output] = await node.execute.call(context as never);
+	return { output: output.map((o) => o.json), request, context };
+}
+
+const rl = (value: string) => ({ __rl: true, mode: 'list', value });
+
+describe('node versions', () => {
+	it('offers version 2 to new nodes and keeps version 1', () => {
+		expect(description.version).toEqual([1, 2]);
+		expect(description.defaultVersion).toBe(2);
+	});
+
+	it('leaves a version 1 node without the new parameters', () => {
+		const values = shown({ resource: 'licensee', operation: 'list' }, 1);
+		expect(values).not.toHaveProperty('simplify');
+		expect(values).not.toHaveProperty('sort');
+	});
+});
+
+describe('resource locators', () => {
+	it('has a plain dropdown of entities only in version 1', () => {
+		const loaded = (v: number) =>
+			properties(v).filter((p) => p.typeOptions?.loadOptionsMethod).length;
+		expect(loaded(1)).toBeGreaterThan(0);
+		expect(loaded(2)).toBe(0);
+		const locators = properties(2).filter((p) => p.type === 'resourceLocator');
+		expect(new Set(locators.map((p) => p.name))).toEqual(
+			new Set([
+				'parentNumber',
+				'licenseTemplateNumber',
+				'productNumber',
+				'productModuleNumber',
+				'licenseeNumber',
+				'licensingModel',
+			]),
+		);
+		for (const p of locators) {
+			expect(p.modes?.map((m) => m.name)).toEqual(['list', 'id']);
+			const method = p.modes![0].typeOptions!.searchListMethod as string;
+			expect(node.methods.listSearch).toHaveProperty(method);
+		}
+	});
+
+	it('searches the list by name or number', async () => {
+		const { context } = await run({ resource: 'licensee', operation: 'get', number: 'C1' }, 2);
+		const items = [
+			entity({ number: 'P1', name: 'Alpha' }),
+			entity({ number: 'P2', name: 'Beta' }),
+		].map((item) => ({ ...item, type: 'Product' }));
+		context.helpers.httpRequestWithAuthentication = vi.fn(async () => ({
+			statusCode: 200,
+			body: { items: { item: items, totalpages: '1' } },
+		}));
+		const found = await node.methods.listSearch.searchProducts.call(context as never, 'bet');
+		expect(found).toEqual({ results: [{ name: 'Beta (P2)', value: 'P2' }] });
+	});
+
+	it('sends the number a locator holds, also from a collection', async () => {
+		const created = await run(
+			{
+				resource: 'license',
+				operation: 'create',
+				parentNumber: rl('C1'),
+				licenseTemplateNumber: rl('T1'),
+			},
+			2,
+		);
+		const body = new URLSearchParams(created.request.mock.calls[0][1].body as string);
+		expect([body.get('licenseeNumber'), body.get('licenseTemplateNumber')]).toEqual(['C1', 'T1']);
+
+		const listed = await run(
+			{
+				resource: 'licensee',
+				operation: 'list',
+				filters: { productNumber: rl('P1') },
+			},
+			2,
+		);
+		expect(listed.request.mock.calls[0][1].qs).toEqual({
+			filter: 'productNumber=P1;page=0;items=100',
+		});
+
+		const module = await run(
+			{
+				resource: 'productModule',
+				operation: 'update',
+				number: 'M1',
+				updateFields: { licensingModel: rl('Rental') },
+			},
+			2,
+		);
+		expect(module.request.mock.calls[0][1].body).toBe('licensingModel=Rental');
+	});
+});
+
+describe('simplify', () => {
+	const get = { resource: 'licensee', operation: 'get', number: 'C1' };
+
+	it('is on by default in version 2, as Output for AI tools', () => {
+		expect(shown(get, 2)).toMatchObject({ simplify: true });
+		expect(shown(get, 2)).not.toHaveProperty('output');
+		expect(shown(get, 2, true)).toMatchObject({ output: 'simplified' });
+		expect(shown(get, 2, true)).not.toHaveProperty('simplify');
+	});
+
+	it('returns at most 10 fields, or all of them when off', async () => {
+		const { output } = await run({ ...get, simplify: true }, 2);
+		expect(Object.keys(output[0]).length).toBeLessThanOrEqual(10);
+		expect(output[0]).toHaveProperty('number', 'v-number');
+		expect(output[0]).not.toHaveProperty('phone');
+		expect((await run({ ...get, simplify: false }, 2)).output[0]).toHaveProperty('phone');
+		expect((await run(get, 1)).output[0]).toHaveProperty('phone');
+	});
+
+	it('applies to Get Many', async () => {
+		const { output } = await run({ resource: 'licensee', operation: 'list', simplify: true }, 2);
+		expect(output[0]).not.toHaveProperty('phone');
+	});
+
+	it('gives AI tools Raw, or the selected fields with the number', async () => {
+		const tool = { ...get, simplify: undefined };
+		expect((await run({ ...tool, output: 'raw' }, 2)).output[0]).toHaveProperty('phone');
+		const selected = await run({ ...tool, output: 'selected', outputFields: ['name'] }, 2);
+		expect(selected.output[0]).toEqual({ number: 'v-number', name: 'v-name' });
+	});
+});
+
+describe('sorting', () => {
+	it('moves into its own collection in version 2', async () => {
+		const filters = properties(2).filter((p) => p.name === 'filters');
+		const names = filters.flatMap((p) => (p.options as INodeProperties[]).map((o) => o.name));
+		expect(names).not.toContain('sortorder');
+		const list = { resource: 'licensee', operation: 'list', sort: { sortorder: 'name' } };
+		expect(shown(list, 2)).toMatchObject({ sort: { sortorder: 'name' } });
+		const { request } = await run(
+			{
+				resource: 'licensee',
+				operation: 'list',
+				sort: { sortorder: 'name', sortdirection: 'DESC' },
+			},
+			2,
+		);
+		expect((request.mock.calls[0][1].qs as { filter: string }).filter).toContain(
+			'sortorder=name;sortdirection=DESC',
+		);
+	});
+});
+
+describe('placeholders', () => {
+	it('start with "e.g." or "Add"', () => {
+		const texts = [...properties(1), ...properties(2)].map((p) => p.placeholder).filter(Boolean);
+		for (const placeholder of texts) expect(placeholder).toMatch(/^(e\.g\. |Add )/);
+	});
+});

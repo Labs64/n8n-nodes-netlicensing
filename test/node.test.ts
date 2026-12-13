@@ -203,3 +203,23 @@ describe('fields', () => {
 		);
 	});
 });
+
+describe('example workflows use node version 2', () => {
+	const examples = import.meta.glob<{
+		nodes: Array<{ type: string; typeVersion: number; parameters: Record<string, unknown> }>;
+	}>('../examples/*.json', { eager: true, import: 'default' });
+
+	it.each(Object.entries(examples))('%s picks entities with resource locators', (_file, { nodes }) => {
+		for (const node of nodes.filter((n) => n.type.endsWith('.netLicensing'))) {
+			expect(node.typeVersion).toBe(2);
+			const fields = node.parameters.additionalFields as Record<string, unknown> | undefined;
+			for (const value of [
+				node.parameters.parentNumber,
+				node.parameters.licenseTemplateNumber,
+				node.parameters.licensingModel ?? fields?.licensingModel,
+			]) {
+				if (value !== undefined) expect(value).toMatchObject({ __rl: true });
+			}
+		}
+	});
+});

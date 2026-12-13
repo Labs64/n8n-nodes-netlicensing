@@ -23,6 +23,7 @@ Skills with more detail are in `.claude/skills/`.
 | `nodes/NetLicensing/api.ts` | REST API: requests, responses, paging, errors. No n8n imports |
 | `nodes/NetLicensing/transport.ts` | Sends requests through n8n's HTTP helper |
 | `nodes/NetLicensing/fields.ts` | Create and update form fields per resource |
+| `nodes/NetLicensing/versions.ts` | What node version 2 changes: pickers, sorting, Simplify |
 | `nodes/NetLicensing/NetLicensing.node.ts` | Node UI and `execute()` |
 | `nodes/NetLicensingTrigger/` | Webhook trigger |
 | `credentials/` | API key credential (HTTP Basic, user `apiKey`) |
@@ -34,6 +35,8 @@ Skills with more detail are in `.claude/skills/`.
 - No runtime dependencies and no bundling. HTTP goes through n8n's
   `httpRequestWithAuthentication`. n8n's scanner rejects `setTimeout`,
   `process`, `globalThis` and most imports, which rules out HTTP libraries.
+- Saved workflows stay on node version 1: its parameters and output must not
+  change. Version 2 differences live in `versions.ts`.
 - No JSON input parameters. Add typed fields in `fields.ts`; anything else
   is covered by Custom Properties.
 - `n8n.strict` is on: `eslint.config.mjs` must stay the default.

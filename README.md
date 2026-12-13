@@ -64,6 +64,8 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Report | Get |
 | Utility | Get Countries, Get Currencies, Get License Types, Get Licensing Models |
 
+**Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
+
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 
 **NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. NetLicensing only calls HTTPS addresses with a public certificate, and refuses to register `localhost` or private network addresses. If n8n runs locally or behind a proxy, set its `WEBHOOK_URL` to the public address.

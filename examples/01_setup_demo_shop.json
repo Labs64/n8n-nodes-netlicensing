@@ -177,7 +177,7 @@
     {
       "name": "Create the product",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         880,
         0
@@ -196,7 +196,7 @@
     {
       "name": "Add a subscription module",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         1100,
         0
@@ -204,9 +204,17 @@
       "parameters": {
         "resource": "productModule",
         "operation": "create",
-        "parentNumber": "={{ $json.number }}",
+        "parentNumber": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.number }}"
+        },
         "name": "Pro features",
-        "licensingModel": "Subscription",
+        "licensingModel": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Subscription"
+        },
         "additionalFields": {
           "number": "=nlic_module_{{ $now.toMillis() }}"
         }
@@ -216,7 +224,7 @@
     {
       "name": "Add a 30-day license template",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         1320,
         0
@@ -224,7 +232,11 @@
       "parameters": {
         "resource": "licenseTemplate",
         "operation": "create",
-        "parentNumber": "={{ $json.number }}",
+        "parentNumber": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.number }}"
+        },
         "name": "Pro for 30 days",
         "licenseType": "TIMEVOLUME",
         "additionalFields": {

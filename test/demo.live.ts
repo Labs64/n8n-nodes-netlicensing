@@ -19,14 +19,19 @@ interface Options {
 	qs?: Record<string, string>;
 }
 
+/** Set by the first HTTP 401: repeating a wrong password could lock the shared account. */
+let rejected = false;
+
 /** Stands in for n8n's HTTP helper. */
 async function httpRequestWithAuthentication(_credential: string, options: Options) {
+	if (rejected) throw new Error('The demo login was rejected. No further requests are sent.');
 	const query = options.qs ? `?${new URLSearchParams(options.qs)}` : '';
 	const response = await fetch(options.url + query, {
 		method: options.method,
 		body: options.body,
 		headers: { ...options.headers, Authorization: `Basic ${btoa('demo:demo')}` },
 	});
+	rejected = response.status === 401;
 	const text = await response.text();
 	const json = response.headers.get('content-type')?.includes('json');
 	return { statusCode: response.status, body: text && json ? JSON.parse(text) : text };
@@ -331,6 +336,7 @@ describe('demo account', () => {
 		});
 		const { request } = new NetLicensingApi().test;
 		const query = new URLSearchParams(request.qs as Record<string, string>);
+		expect(rejected).toBe(false);
 		const response = await fetch(`${BASE_URL}${request.url}?${query}`, {
 			headers: { Accept: 'application/json', Authorization: `Basic ${btoa(`apiKey:${token.number}`)}` },
 		});

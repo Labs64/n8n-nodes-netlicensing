@@ -111,7 +111,7 @@
     {
       "name": "Validate the license",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         660,
         -100

@@ -1,0 +1,303 @@
+/**
+ * What version 2 of the node changes. Saved workflows stay on version 1, whose
+ * parameters and output must not change.
+ */
+import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
+
+/** Names of the list searches behind the resource locators, per list loader. */
+export const SEARCH_METHODS: Record<string, string> = {
+	getProducts: 'searchProducts',
+	getProductModules: 'searchProductModules',
+	getLicensees: 'searchLicensees',
+	getLicenseTemplates: 'searchLicenseTemplates',
+	getLicensingModels: 'searchLicensingModels',
+};
+
+/** A resource locator holds its value in an object; everything else is returned as it is. */
+export const unwrap = (value: unknown): unknown =>
+	value !== null && typeof value === 'object' && '__rl' in value
+		? (value as { value?: unknown }).value
+		: value;
+
+export const unwrapAll = (values: Record<string, unknown>): Record<string, unknown> =>
+	Object.fromEntries(Object.entries(values).map(([name, value]) => [name, unwrap(value)]));
+
+const SORT = ['sortorder', 'sortdirection'];
+
+function toLocator(property: INodeProperties): INodeProperties {
+	const rest: INodeProperties = { ...property };
+	delete rest.typeOptions;
+	delete rest.options;
+	delete rest.description;
+	const loader = property.typeOptions!.loadOptionsMethod!;
+	const label = property.displayName.replace(/ Name or ID$/, '');
+	const byName = loader === 'getLicensingModels';
+	return {
+		...rest,
+		displayName: label,
+		type: 'resourceLocator',
+		default: { mode: 'list', value: '' },
+		modes: [
+			{
+				displayName: 'From List',
+				name: 'list',
+				type: 'list',
+				typeOptions: {
+					searchListMethod: SEARCH_METHODS[loader],
+					searchable: true,
+				},
+			},
+			{
+				displayName: byName ? 'By Name' : 'By Number',
+				name: 'id',
+				type: 'string',
+				placeholder: byName ? 'e.g. Subscription' : 'e.g. P4F7L2',
+			},
+		],
+	};
+}
+
+/** The version 2 form of a property; the same object when nothing changes. */
+function upgrade(property: INodeProperties): INodeProperties {
+	if (property.typeOptions?.loadOptionsMethod) return toLocator(property);
+	if (property.type !== 'collection' || property.name === 'sort') return property;
+	const before = property.options as INodeProperties[];
+	const after = before.filter((option) => !SORT.includes(option.name)).map(upgrade);
+	const same = after.length === before.length && after.every((option, i) => option === before[i]);
+	return same ? property : { ...property, options: after };
+}
+
+const onVersion = (property: INodeProperties, version: number): INodeProperties => ({
+	...property,
+	displayOptions: {
+		...property.displayOptions,
+		show: { ...property.displayOptions?.show, '@version': [version] },
+	},
+});
+
+/** Splits each property that differs between the versions into one per version. */
+export const byVersion = (properties: INodeProperties[]): INodeProperties[] =>
+	properties.flatMap((property) => {
+		const next = upgrade(property);
+		return next === property ? [property] : [onVersion(property, 1), onVersion(next, 2)];
+	});
+
+/** The sort collection of version 2, for each resource whose filters had one. */
+export const sortProperties = (filters: INodeProperties[]): INodeProperties[] =>
+	filters.flatMap((property) => {
+		const options = (property.options as INodeProperties[]).filter((o) => SORT.includes(o.name));
+		if (options.length === 0) return [];
+		return [
+			onVersion(
+				{
+					...property,
+					displayName: 'Sort',
+					name: 'sort',
+					placeholder: 'Add Sort Option',
+					options,
+				},
+				2,
+			),
+		];
+	});
+
+/** The fields "Simplify" keeps: at most ten, the number first. */
+const SIMPLE_FIELDS: Record<string, string[]> = {
+	product: [
+		'number',
+		'name',
+		'version',
+		'active',
+		'description',
+		'licenseeAutoCreate',
+		'licensingInfo',
+		'vatMode',
+		'discount',
+		'inUse',
+	],
+	licenseTemplate: [
+		'number',
+		'name',
+		'active',
+		'licenseType',
+		'price',
+		'currency',
+		'productModuleNumber',
+		'timeVolume',
+		'timeVolumePeriod',
+		'automatic',
+	],
+	licensee: [
+		'number',
+		'name',
+		'active',
+		'productNumber',
+		'aliases',
+		'markedForTransfer',
+		'warningLevelSummary',
+		'inUse',
+	],
+	license: [
+		'number',
+		'name',
+		'active',
+		'licenseeNumber',
+		'licenseTemplateNumber',
+		'startDate',
+		'timeVolume',
+		'timeVolumePeriod',
+		'price',
+		'currency',
+	],
+	transaction: [
+		'number',
+		'status',
+		'source',
+		'active',
+		'dateCreated',
+		'dateClosed',
+		'grandTotal',
+		'currency',
+		'paymentMethod',
+		'licenseeNumber',
+	],
+	token: [
+		'number',
+		'tokenType',
+		'active',
+		'expirationTime',
+		'licenseeNumber',
+		'productNumber',
+		'shopURL',
+		'apiKeyRole',
+		'vendorNumber',
+	],
+};
+
+/** Further fields the API returns, offered by "Selected Fields" next to the ones above. */
+const MORE_FIELDS: Record<string, string[]> = {
+	product: ['downloadLink', 'logo'],
+	licenseTemplate: [
+		'gracePeriod',
+		'hidden',
+		'hideLicenses',
+		'inUse',
+		'maxSessions',
+		'productModuleName',
+		'quantity',
+	],
+	licensee: [],
+	license: [
+		'gracePeriod',
+		'hidden',
+		'maxSessions',
+		'parentFeature',
+		'productModuleNumber',
+		'quantity',
+	],
+	transaction: [
+		'discount',
+		'inUse',
+		'isReverseCharge',
+		'isSubjectToVat',
+		'subTotal',
+		'totalExcludingVat',
+		'vatAmount',
+		'vatMode',
+		'vatPercent',
+	],
+	token: [
+		'bundleNumber',
+		'cancelURL',
+		'licenseTemplateNumber',
+		'predefinedShoppingItem',
+		'successURL',
+	],
+};
+
+const ENTITY_OPERATIONS = ['get', 'list', 'create', 'update', 'activate', 'deactivate'];
+
+/** Where an operation returns entities with more than ten fields, and of which kind. */
+const RETURNS: Array<[kind: string, resource: string, operations: string[]]> = [
+	...Object.keys(SIMPLE_FIELDS).map((kind): [string, string, string[]] => [
+		kind,
+		kind,
+		ENTITY_OPERATIONS,
+	]),
+	['licenseTemplate', 'product', ['resolveDiscount']],
+	['license', 'bundle', ['obtain']],
+];
+
+const label = (field: string) =>
+	(field.charAt(0).toUpperCase() + field.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2')).replace(
+		'Url',
+		'URL',
+	);
+
+const fieldOptions = (kind: string): INodePropertyOptions[] =>
+	[...SIMPLE_FIELDS[kind], ...MORE_FIELDS[kind]]
+		.filter((field) => field !== 'number')
+		.map((value) => ({ name: label(value), value }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+
+/** "Simplify" for the node on the canvas, "Output" when an AI agent uses it. */
+export const outputProperties: INodeProperties[] = RETURNS.flatMap(
+	([kind, resource, operations]): INodeProperties[] => {
+		const show = {
+			'@version': [2],
+			resource: [resource],
+			operation: operations,
+		};
+		return [
+			{
+				displayName: 'Simplify',
+				name: 'simplify',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether to return a simplified version of the response instead of the raw data',
+				displayOptions: { show: { ...show, '@tool': [false] } },
+			},
+			{
+				displayName: 'Output',
+				name: 'output',
+				type: 'options',
+				options: [
+					{ name: 'Raw', value: 'raw' },
+					{ name: 'Selected Fields', value: 'selected' },
+					{ name: 'Simplified', value: 'simplified' },
+				],
+				default: 'simplified',
+				displayOptions: { show: { ...show, '@tool': [true] } },
+			},
+			{
+				displayName: 'Fields',
+				name: 'outputFields',
+				type: 'multiOptions',
+				options: fieldOptions(kind),
+				default: [],
+				description: 'Fields to return. The number is always included.',
+				displayOptions: {
+					show: { ...show, '@tool': [true], output: ['selected'] },
+				},
+			},
+		];
+	},
+);
+
+/** The fields to keep for this call, or undefined to keep them all. */
+export function keptFields(
+	resource: string,
+	operation: string,
+	output: string,
+	simplify: boolean,
+	selected: string[],
+): string[] | undefined {
+	const kind = RETURNS.find(([, r, ops]) => r === resource && ops.includes(operation))?.[0];
+	if (!kind || output === 'raw') return undefined;
+	if (output === 'selected') return ['number', ...selected];
+	return output === 'simplified' || simplify ? SIMPLE_FIELDS[kind] : undefined;
+}
+
+export const pick = (entity: Record<string, unknown>, fields: string[]): Record<string, unknown> =>
+	Object.fromEntries(fields.filter((f) => f in entity).map((f) => [f, entity[f]]));

@@ -145,7 +145,7 @@
     {
       "name": "Create the customer",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         880,
         120
@@ -153,7 +153,11 @@
       "parameters": {
         "resource": "licensee",
         "operation": "create",
-        "parentNumber": "={{ $('Read the demo shop').item.json.productNumber }}",
+        "parentNumber": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Read the demo shop').item.json.productNumber }}"
+        },
         "additionalFields": {
           "number": "=nlic_customer_{{ $now.toMillis() }}",
           "name": "={{ $('Order form').item.json.Name }}"
@@ -232,7 +236,7 @@
     {
       "name": "Give the customer a license",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         1320,
         0
@@ -240,8 +244,16 @@
       "parameters": {
         "resource": "license",
         "operation": "create",
-        "parentNumber": "={{ $json.licenseeNumber }}",
-        "licenseTemplateNumber": "={{ $('Read the demo shop').item.json.templateNumber }}",
+        "parentNumber": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.licenseeNumber }}"
+        },
+        "licenseTemplateNumber": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Read the demo shop').item.json.templateNumber }}"
+        },
         "additionalFields": {
           "number": "=nlic_license_{{ $now.toMillis() }}",
           "startDate": "now"
