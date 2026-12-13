@@ -18,8 +18,7 @@ const item = (type: string, values: Record<string, string>) => ({
 	property: Object.entries(values).map(([name, value]) => ({ name, value })),
 });
 
-const server = (body: unknown = {}, status = 200) =>
-	vi.fn<Send>(async () => ({ status, body }));
+const server = (body: unknown = {}, status = 200) => vi.fn<Send>(async () => ({ status, body }));
 
 describe('request format', () => {
 	it.each([
@@ -70,7 +69,9 @@ describe('request format', () => {
 	it('numbers module validation parameters and reads the results', async () => {
 		const send = server({
 			ttl: '2026-12-13T00:00:00Z',
-			items: { item: [item('ProductModuleValidation', { productModuleNumber: 'M1', valid: 'true' })] },
+			items: {
+				item: [item('ProductModuleValidation', { productModuleNumber: 'M1', valid: 'true' })],
+			},
 		});
 		const result = await executeOperation(send, 'licensee', 'validate', {
 			number: 'C1',
@@ -109,8 +110,12 @@ describe('request format', () => {
 		const send = server();
 		await expect(executeOperation(send, 'nope', 'get', {})).rejects.toThrow('Unknown resource');
 		await expect(executeOperation(send, 'token', 'update', {})).rejects.toThrow('not supported');
-		await expect(executeOperation(send, 'licensee', 'create', {})).rejects.toThrow('productNumber');
-		await expect(executeOperation(send, 'product', 'get', {})).rejects.toThrow('number');
+		await expect(executeOperation(send, 'licensee', 'create', {})).rejects.toThrow(
+			'Product is empty',
+		);
+		await expect(executeOperation(send, 'product', 'get', {})).rejects.toThrow(
+			'Product Number is empty',
+		);
 		expect(send).not.toHaveBeenCalled();
 	});
 
@@ -146,7 +151,8 @@ describe('responses', () => {
 		const infos = [{ type: 'ERROR', value: 'Licensee not found' }];
 		const send = server(JSON.stringify({ infos: { info: infos } }), 400);
 		await expect(executeOperation(send, 'licensee', 'get', { number: 'x' })).rejects.toMatchObject({
-			message: 'Licensee not found',
+			message:
+				'Licensee not found. Check that the numbers entered exist and the values are allowed',
 			status: 400,
 			infos,
 		});
@@ -165,7 +171,12 @@ describe('parameter helpers', () => {
 			buildProperties('create', 'product', {
 				name: 'Demo',
 				licenseeAutoCreate: false,
-				customProperties: { property: [{ name: 'tier', value: 'gold' }, { name: 'name', value: 'x' }] },
+				customProperties: {
+					property: [
+						{ name: 'tier', value: 'gold' },
+						{ name: 'name', value: 'x' },
+					],
+				},
 			}),
 		).toEqual({ active: true, name: 'Demo', licenseeAutoCreate: false, tier: 'gold' });
 	});
@@ -312,9 +323,12 @@ describe('documented endpoints', () => {
 });
 
 describe('volume discounts', () => {
-	it.each([[[]], [['']], [['', '']]])('sends an empty discount for %j, which clears them', (value) => {
-		expect(toParams({ discount: value })).toEqual({ discount: '' });
-	});
+	it.each([[[]], [['']], [['', '']]])(
+		'sends an empty discount for %j, which clears them',
+		(value) => {
+			expect(toParams({ discount: value })).toEqual({ discount: '' });
+		},
+	);
 
 	it('still sends one parameter per discount', () => {
 		expect(toParams({ discount: ['1;EUR;10%', '', '2;EUR;5'] })).toEqual({
@@ -338,12 +352,17 @@ describe('module parameters', () => {
 });
 
 describe('text properties', () => {
-	it.each(['number', 'name', 'licenseeNumber', 'licenseeName', 'aliases', 'description', 'version'])(
-		'keeps %s as text even when it reads like a boolean',
-		(name) => {
-			expect(toEntity(item('Licensee', { [name]: 'true' }))).toEqual({ [name]: 'true' });
-		},
-	);
+	it.each([
+		'number',
+		'name',
+		'licenseeNumber',
+		'licenseeName',
+		'aliases',
+		'description',
+		'version',
+	])('keeps %s as text even when it reads like a boolean', (name) => {
+		expect(toEntity(item('Licensee', { [name]: 'true' }))).toEqual({ [name]: 'true' });
+	});
 
 	it('still converts flags and custom boolean properties', () => {
 		expect(toEntity(item('Licensee', { active: 'true', myFlag: 'false' }))).toEqual({
@@ -388,7 +407,10 @@ describe('trigger secret in a renamed notification', () => {
 	const ours = 'a1'.repeat(32);
 
 	it('is masked whatever the notification is called', () => {
-		const entity = { name: 'My CRM hook', endpoint: `https://n8n.example/webhook/x?secret=${ours}&v=1` };
+		const entity = {
+			name: 'My CRM hook',
+			endpoint: `https://n8n.example/webhook/x?secret=${ours}&v=1`,
+		};
 		expect(redactSecret(entity).endpoint).toBe('https://n8n.example/webhook/x?secret=***&v=1');
 	});
 
@@ -407,5 +429,28 @@ describe('a masked secret', () => {
 			executeOperation(send, 'notification', operation, { number: 'N1', properties: { endpoint } }),
 		).rejects.toThrow(/\*\*\*.*Endpoint/);
 		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe('messages use the words of the form', () => {
+	it.each([
+		['licensee', 'validate', 'Licensee Number is empty'],
+		['productModule', 'renderPricingTable', 'Product Module Number is empty'],
+		['licensee', 'transfer', 'Licensee Number is empty'],
+		['report', 'get', 'Report is empty'],
+	])('%s %s says "%s"', async (resource, operation, message) => {
+		await expect(executeOperation(vi.fn(), resource, operation, {})).rejects.toThrow(
+			`${message}. Enter a value, and check that any expression returns one`,
+		);
+	});
+
+	it.each([400, 404])('says what to check after HTTP %i', async (status) => {
+		const send: Send = async () => ({
+			status,
+			body: { infos: { info: [{ type: 'ERROR', value: 'Requested product does not exist' }] } },
+		});
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
+			'Requested product does not exist. Check that the numbers entered exist and the values are allowed',
+		);
 	});
 });

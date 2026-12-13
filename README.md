@@ -64,7 +64,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Report | Get |
 | Utility | Get Countries, Get Currencies, Get License Types, Get Licensing Models |
 
-On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
+On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields, without your Custom Properties; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
 
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 

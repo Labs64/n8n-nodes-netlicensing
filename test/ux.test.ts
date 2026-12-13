@@ -361,3 +361,38 @@ describe('fields a type requires', () => {
 		expect(body.has('timeVolumePeriod')).toBe(false);
 	});
 });
+
+describe('wording', () => {
+	const named = (name: string) => properties(2.1).filter((p) => p.name === name);
+
+	it('says that simplified results leave out Custom Properties', () => {
+		for (const p of [...named('simplify'), ...named('output')]) {
+			expect(p.hint).toMatch(/Custom Properties/);
+		}
+	});
+
+	it('does not offer an ID for the fixed lists', () => {
+		const labels = properties(2.1)
+			.filter((p) => p.type === 'options' && p.options?.length)
+			.map((p) => p.displayName);
+		expect(labels.filter((label) => label.endsWith('Name or ID'))).toEqual([]);
+	});
+
+	it('warns that a cascading delete cannot be undone', () => {
+		const [cascade] = named('forceCascade');
+		expect(cascade.description).toMatch(/cannot be undone/);
+	});
+});
+
+describe('descriptions of the fields a type requires', () => {
+	const direct = (name: string) =>
+		properties(2.1).find((p) => p.name === name && p.displayOptions?.show?.['@version'])!;
+
+	it.each([
+		['maxSessions', 'Number of concurrent sessions'],
+		['quantity', 'Number of uses (Pay-per-Use), quota (Quota) or nodes (Node-Locked)'],
+		['nodeSecretMode', 'Who provides the node secret: the validation call, or you in advance'],
+	])('%s reads on its own', (name, description) => {
+		expect(direct(name).description).toBe(description);
+	});
+});

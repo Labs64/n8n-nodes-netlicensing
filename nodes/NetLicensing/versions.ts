@@ -307,6 +307,7 @@ export const outputProperties: INodeProperties[] = RETURNS.flatMap(
 				default: true,
 				description:
 					'Whether to return a simplified version of the response instead of the raw data',
+				hint: 'Simplified results leave out Custom Properties. Turn this off to get them.',
 				displayOptions: { show: { ...show, '@tool': [false] } },
 			},
 			{
@@ -319,6 +320,7 @@ export const outputProperties: INodeProperties[] = RETURNS.flatMap(
 					{ name: 'Simplified', value: 'simplified' },
 				],
 				default: 'simplified',
+				hint: 'Custom Properties are returned only with Raw',
 				displayOptions: { show: { ...show, '@tool': [true] } },
 			},
 			{

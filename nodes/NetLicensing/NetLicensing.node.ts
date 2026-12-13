@@ -452,7 +452,7 @@ export class NetLicensing implements INodeType {
 				},
 				...entityFields,
 				{
-					displayName: 'Report Name or ID',
+					displayName: 'Report',
 					name: 'reportName',
 					type: 'options',
 					options: [
@@ -565,7 +565,8 @@ export class NetLicensing implements INodeType {
 							name: 'forceCascade',
 							type: 'boolean',
 							default: false,
-							description: 'Whether to also delete dependent entities',
+							description:
+								'Whether to also delete what depends on it, for example the licenses of a licensee. This cannot be undone.',
 						},
 					],
 				},
@@ -679,7 +680,7 @@ export class NetLicensing implements INodeType {
 									default: '',
 								},
 								{
-									displayName: 'Parameter Name or ID',
+									displayName: 'Parameter Name',
 									name: 'name',
 									type: 'options',
 									options: [

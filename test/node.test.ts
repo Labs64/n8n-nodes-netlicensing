@@ -73,7 +73,10 @@ describe('NetLicensing node', () => {
 		const params = { resource: 'product', operation: 'get', number: 'P1' };
 		await expect(run(params, 404)).rejects.toThrow('Nope');
 		const { output } = await run(params, 404, true);
-		expect(output[0]).toMatchObject({ error: 'Nope', status: 404 });
+		expect(output[0]).toMatchObject({
+			error: 'Nope. Check that the numbers entered exist and the values are allowed',
+			status: 404,
+		});
 	});
 });
 

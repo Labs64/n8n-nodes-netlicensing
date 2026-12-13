@@ -66,7 +66,7 @@ const hidden = bool('Hidden', 'hidden', 'Whether to hide this from the NetLicens
 const quantity = num(
 	'Quantity',
 	'quantity',
-	'Quantity templates and licenses: uses (Pay-per-Use), quota (Quota) or number of nodes (Node-Locked)',
+	'Number of uses (Pay-per-Use), quota (Quota) or nodes (Node-Locked)',
 );
 const timeVolume = num('Time Volume', 'timeVolume', 'Length in units of Time Volume Period');
 const timeVolumePeriod = select(
@@ -176,7 +176,7 @@ const moduleFields = [
 			options(['Client', 'CLIENT'], ['Predefined', 'PREDEFINED']),
 		),
 		description:
-			'Node-Locked (required): whether the validation call or you provide the node secret',
+			'Node-Locked (required): who provides the node secret: the validation call, or you in advance',
 	},
 	num(
 		'Red Threshold',
@@ -320,7 +320,7 @@ export const TYPE_FIELDS: Record<
 	licenseTemplate: {
 		by: 'licenseType',
 		fields: {
-			FLOATING: [needed(maxSessions, 1, 1)],
+			FLOATING: [{ ...needed(maxSessions, 1, 1), description: 'Number of concurrent sessions' }],
 			QUANTITY: [needed(quantity, 1, 1)],
 			TIMEVOLUME: [needed(timeVolume, 30, 1), timeVolumePeriod],
 		},

@@ -223,7 +223,10 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 	if (status >= 400 || failed) {
 		const message = (failed ?? infos[0])?.value ?? `NetLicensing request failed (HTTP ${status})`;
 		// A 403 without a message comes from the firewall in front of the API, not from a key role.
-		const hint = status === 403 && infos.length === 0 ? BLOCKED : errorHint(status, retryAfter);
+		const hint =
+			status === 403 && infos.length === 0
+				? BLOCKED
+				: errorHint(status, retryAfter) || (status === 400 || status === 404 ? CHECK_INPUT : '');
 		throw new NetLicensingError(hint ? `${message}. ${hint}` : message, status, infos);
 	}
 	return parsed ?? {};
@@ -231,6 +234,8 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 
 const BLOCKED =
 	'The request was blocked before it reached the API, for example because a webhook address points to localhost or a private network';
+
+const CHECK_INPUT = 'Check that the numbers entered exist and the values are allowed';
 
 /** What to do about the statuses whose message alone does not say it. */
 function errorHint(status: number, retryAfter?: string): string {
@@ -266,8 +271,24 @@ const encodeFilter = (filter: Record<string, string | number | boolean>): string
 		})
 		.join(';');
 
-function requireParam(value: string | undefined, name: string): string {
-	if (!value) throw new Error(`Parameter "${name}" is required for this operation`);
+/** The form labels of the values an operation cannot do without. */
+const PARAM_LABELS: Record<string, string> = {
+	productNumber: 'Product',
+	productModuleNumber: 'Product Module',
+	licenseeNumber: 'Licensee Number',
+	sourceLicenseeNumber: 'Source Licensee Number',
+	promoCode: 'Promo Code',
+	reportName: 'Report',
+};
+
+/** The label of the Number field, "Product Module Number" for productModule. */
+const numberLabel = (resource: string) =>
+	`${resource.charAt(0).toUpperCase()}${resource.slice(1).replace(/([A-Z])/g, ' $1')} Number`;
+
+function requireParam(value: string | undefined, label: string): string {
+	if (!value) {
+		throw new Error(`${label} is empty. Enter a value, and check that any expression returns one`);
+	}
 	return value;
 }
 
@@ -390,7 +411,8 @@ export async function executeOperation(
 ): Promise<Entity | Entity[]> {
 	const { path, type } = resourceFor(resource, operation);
 	const one = async (request: ApiRequest) => itemsOf(await call(send, request), type)[0] ?? {};
-	const target = () => `${path}/${encodeURIComponent(requireParam(params.number, 'number'))}`;
+	const target = () =>
+		`${path}/${encodeURIComponent(requireParam(params.number, numberLabel(resource)))}`;
 	const properties = () => toParams(params.properties ?? {});
 
 	// Reading a notification masks secrets; writing the mask back would replace the real one.
@@ -408,7 +430,7 @@ export async function executeOperation(
 		case 'create': {
 			const body = properties();
 			const parentName = PARENT_PARAM[resource];
-			if (resource === 'licensee') requireParam(params.parentNumber, parentName);
+			if (resource === 'licensee') requireParam(params.parentNumber, PARAM_LABELS[parentName]);
 			if (parentName && params.parentNumber) body[parentName] = params.parentNumber;
 			if (params.licenseTemplateNumber) body.licenseTemplateNumber = params.licenseTemplateNumber;
 			return await one({ method: 'POST', path, params: body });
@@ -447,7 +469,10 @@ export async function executeOperation(
 				method: 'POST',
 				path: `${target()}/transfer`,
 				params: {
-					sourceLicenseeNumber: requireParam(params.sourceLicenseeNumber, 'sourceLicenseeNumber'),
+					sourceLicenseeNumber: requireParam(
+						params.sourceLicenseeNumber,
+						PARAM_LABELS.sourceLicenseeNumber,
+					),
 				},
 			});
 			return { success: true };
@@ -456,14 +481,14 @@ export async function executeOperation(
 				method: 'POST',
 				path: `${target()}/obtain`,
 				params: toParams({
-					licenseeNumber: requireParam(params.licenseeNumber, 'licenseeNumber'),
+					licenseeNumber: requireParam(params.licenseeNumber, PARAM_LABELS.licenseeNumber),
 					transactionNumber: params.transactionNumber || undefined,
 				}),
 			});
 			return itemsOf(body, 'License');
 		}
 		case 'resolveDiscount': {
-			const promoCode = encodeURIComponent(requireParam(params.promoCode, 'promoCode'));
+			const promoCode = encodeURIComponent(requireParam(params.promoCode, PARAM_LABELS.promoCode));
 			const body = await call(send, {
 				method: 'POST',
 				path: `${target()}/discount/${promoCode}/resolve`,
@@ -483,7 +508,7 @@ export async function executeOperation(
 			const response = await send({
 				method: 'GET',
 				path: 'licensingmodel/PricingTable/render',
-				params: { productModuleNumber: requireParam(params.number, 'number') },
+				params: { productModuleNumber: requireParam(params.number, numberLabel(resource)) },
 				accept: 'text/html',
 			});
 			if (response.status >= 400) {
@@ -504,7 +529,7 @@ export async function executeOperation(
 
 /** A chart is a list of named series, each holding its points as a JSON string. */
 async function report(send: Send, params: OperationParams): Promise<Entity> {
-	const name = encodeURIComponent(requireParam(params.reportName, 'reportName'));
+	const name = encodeURIComponent(requireParam(params.reportName, PARAM_LABELS.reportName));
 	const filter = params.filter ?? {};
 	const body = await call(send, {
 		method: 'GET',
