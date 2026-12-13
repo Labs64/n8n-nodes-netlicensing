@@ -9,7 +9,7 @@ Node 22, 24 or 26 (CI runs all three). `npm ci` installs everything.
 
     npm run lint:typecheck   # n8n-node lint and tsc --noEmit
     npm test                 # unit tests, no network
-    npm run test:coverage    # same, fails below 90% of the lines
+    npm run test:coverage    # same, fails below 90% of the lines or branches
     npm run build            # n8n-node build into dist/
     npm run check            # all of the above
     npm run scan             # n8n's verification scanner (needs network)

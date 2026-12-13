@@ -268,13 +268,27 @@ describe('simplified promo code result', () => {
 	const items = [{ ...entity(template), type: 'LicenseTemplate' }];
 
 	it('keeps the discount, in at most ten fields', async () => {
-		const [result] = (await run({ ...resolve, simplify: true }, 2, items)).output;
+		const [result] = (await run({ ...resolve, simplify: true }, 2.1, items)).output;
 		expect(result).toMatchObject({
 			discountType: 'v-discountType',
 			discountAmount: 'v-discountAmount',
 			discountCurrency: 'v-discountCurrency',
 		});
 		expect(Object.keys(result).length).toBeLessThanOrEqual(10);
+	});
+
+	it('keeps returning on a version 2 node what 0.3.2 returned', async () => {
+		const [result] = (await run({ ...resolve, simplify: true }, 2, items)).output;
+		expect(Object.keys(result)).toEqual([
+			'number',
+			'name',
+			'active',
+			'licenseType',
+			'price',
+			'currency',
+			'productModuleNumber',
+			'automatic',
+		]);
 	});
 
 	it('lets an AI tool select the remaining discount fields', async () => {
@@ -394,5 +408,65 @@ describe('descriptions of the fields a type requires', () => {
 		['nodeSecretMode', 'Who provides the node secret: the validation call, or you in advance'],
 	])('%s reads on its own', (name, description) => {
 		expect(direct(name).description).toBe(description);
+	});
+});
+
+describe('pickers for the item an operation acts on', () => {
+	const targets = (version: number) =>
+		properties(version).filter(
+			(p) =>
+				['number', 'sourceLicenseeNumber', 'licenseeNumber'].includes(p.name) &&
+				// The list filters have a picker of the same name, without a resource of its own.
+				p.displayOptions?.show?.resource !== undefined,
+		);
+	const pickers = (version: number) =>
+		targets(version)
+			.filter((p) => p.type === 'resourceLocator')
+			.map((p) => `${p.displayOptions!.show!.resource![0]}.${p.name}`)
+			.sort();
+
+	it('offers them from version 2.1, for the core entities only', () => {
+		expect(pickers(1)).toEqual([]);
+		expect(pickers(2)).toEqual([]);
+		expect(pickers(2.1)).toEqual([
+			'bundle.licenseeNumber',
+			'license.number',
+			'licenseTemplate.number',
+			'licensee.number',
+			'licensee.sourceLicenseeNumber',
+			'product.number',
+			'productModule.number',
+		]);
+	});
+
+	it('takes a number by default, and offers a searchable list', () => {
+		for (const p of targets(2.1).filter((t) => t.type === 'resourceLocator')) {
+			expect(p.default).toEqual({ mode: 'id', value: '' });
+			expect(p.modes!.map((m) => m.name)).toEqual(['list', 'id']);
+			expect(p.required).toBe(true);
+			const method = p.modes![0].typeOptions!.searchListMethod as string;
+			expect(node.methods.listSearch).toHaveProperty(method);
+		}
+	});
+
+	it('sends the picked number', async () => {
+		const { request } = await run(
+			{ resource: 'licensee', operation: 'get', number: rl('C9') },
+			2.1,
+		);
+		expect(request.mock.calls[0][1].url).toContain('/licensee/C9');
+	});
+
+	it('tells licenses with one name apart by number and customer', async () => {
+		const { context } = await run({ resource: 'licensee', operation: 'get', number: 'C1' }, 2.1);
+		const license = entity({ number: 'L1', name: 'Pro', licenseeNumber: 'C1' });
+		context.helpers.httpRequestWithAuthentication = vi.fn(async () => ({
+			statusCode: 200,
+			body: { items: { item: [{ ...license, type: 'License' }], totalpages: '1' } },
+		}));
+		const search = (node.methods.listSearch as Record<string, unknown>).searchLicenses as (
+			this: unknown,
+		) => Promise<{ results: unknown }>;
+		expect((await search.call(context)).results).toEqual([{ name: 'Pro (L1, C1)', value: 'L1' }]);
 	});
 });

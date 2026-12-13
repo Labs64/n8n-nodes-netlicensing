@@ -64,7 +64,7 @@ Which other fields a module returns depends on its [licensing model](https://net
 | Report | Get |
 | Utility | Get Countries, Get Currencies, Get License Types, Get Licensing Models |
 
-On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields, without your Custom Properties; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Workflows saved with an earlier release keep node version 1 and behave as before.
+On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields, without your Custom Properties; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Saved nodes keep their node version when you upgrade, and nodes on version 1 behave as before.
 
 Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
 
@@ -84,7 +84,7 @@ The node passes the [notification payload](https://netlicensing.io/wiki/notifica
 - **Webhook secret.** NetLicensing notifications cannot send custom headers and are not signed, so the node proves where a call comes from with a secret in the webhook URL:
   - it is 32 random bytes, new at every activation, and compared in constant time;
   - requests without it are refused with HTTP 401;
-  - it is left out of the workflow data, and masked when the NetLicensing node reads notifications;
+  - it is left out of the workflow data, and masked when the NetLicensing node reads notifications. The node also masks a 64-character hex `secret` in the address of your own notifications; read such an address in NetLicensing;
   - it can appear in the access logs of your n8n or proxy. Keep those logs private, and deactivate and activate the workflow to replace it.
 
 NetLicensing does not guarantee delivery and may deliver a notification twice. Make steps that create or charge something safe to repeat.
@@ -125,10 +125,10 @@ A customer with a Floating license needs its Session ID and Action in every vali
 ## Working with fields
 
 - Fields that are always required are shown directly. Add the others under **Additional Fields** or **Update Fields**, including those that only some licensing models require; their descriptions say "(required)".
-- When you create a product module or license template, the fields that the chosen **Licensing Model** or **License Type** requires are shown directly. Nodes added with 0.3.3 or earlier keep them under **Additional Fields**.
+- When you create a product module or license template, the fields that the chosen **Licensing Model** or **License Type** requires are shown directly. Nodes added with 0.3.3 or earlier keep them under **Additional Fields**. **Resolve Promo Code** with **Simplify** returns the discount fields on new nodes; on version 2 nodes it returns the license template fields.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
 - **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
-- To pick a product, module, licensee or template, search the list or switch to **By Number**. A licensing model is picked from the list or **By Name**.
+- To pick a product, module, licensee or template, search the list or switch to **By ID** and enter the number. On new nodes, the item an operation acts on (a product, module, template, licensee or license) takes a number, or can be searched under **From List**. A licensing model is picked from the list or **By Name**.
 - **Return All** keeps every result in memory and stops above 10,000. For longer lists, use **Limit** or filter by parent.
 - Workflows saved on node version 1 keep their dropdowns, which list the first 1,000 entries (use an expression for others), have sorting inside **Filters**, and have no 10,000 limit.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
@@ -148,7 +148,7 @@ Give each workflow the least powerful [API key role](https://netlicensing.io/wik
 | `ROLE_APIKEY_MAINTENANCE` | also changing products, modules and templates |
 | `ROLE_APIKEY_ADMIN` | everything; only when a workflow really needs it |
 
-The lists need a role that may list those entities. With a smaller role, use **By Number**.
+The lists need a role that may list those entities. With a smaller role, use **By ID** and enter the number.
 
 ## Errors
 

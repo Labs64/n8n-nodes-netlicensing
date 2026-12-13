@@ -71,7 +71,7 @@
     {
       "name": "Validate the license",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         440,
         0
@@ -79,7 +79,11 @@
       "parameters": {
         "resource": "licensee",
         "operation": "validate",
-        "number": "={{ $json.licenseeNumber }}",
+        "number": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.licenseeNumber }}"
+        },
         "moduleParameters": {},
         "validateOptions": {
           "dryRun": true

@@ -151,8 +151,7 @@ describe('responses', () => {
 		const infos = [{ type: 'ERROR', value: 'Licensee not found' }];
 		const send = server(JSON.stringify({ infos: { info: infos } }), 400);
 		await expect(executeOperation(send, 'licensee', 'get', { number: 'x' })).rejects.toMatchObject({
-			message:
-				'Licensee not found. Check that the numbers entered exist and the values are allowed',
+			message: 'Licensee not found. Check that the number entered exists',
 			status: 400,
 			infos,
 		});
@@ -444,13 +443,25 @@ describe('messages use the words of the form', () => {
 		);
 	});
 
-	it.each([400, 404])('says what to check after HTTP %i', async (status) => {
+	it.each([400, 404])('says what to check when something is missing, HTTP %i', async (status) => {
 		const send: Send = async () => ({
 			status,
 			body: { infos: { info: [{ type: 'ERROR', value: 'Requested product does not exist' }] } },
 		});
 		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
-			'Requested product does not exist. Check that the numbers entered exist and the values are allowed',
+			'Requested product does not exist. Check that the number entered exists',
+		);
+	});
+});
+
+describe('advice on a refused request', () => {
+	it('is not added to a 400 about something else', async () => {
+		const send: Send = async () => ({
+			status: 400,
+			body: { infos: { info: [{ type: 'ERROR', value: 'Number already exists' }] } },
+		});
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
+			/^Number already exists$/,
 		);
 	});
 });

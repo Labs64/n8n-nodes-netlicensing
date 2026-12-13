@@ -74,7 +74,7 @@ describe('NetLicensing node', () => {
 		await expect(run(params, 404)).rejects.toThrow('Nope');
 		const { output } = await run(params, 404, true);
 		expect(output[0]).toMatchObject({
-			error: 'Nope. Check that the numbers entered exist and the values are allowed',
+			error: 'Nope. Check that the number entered exists',
 			status: 404,
 		});
 	});
@@ -219,10 +219,11 @@ describe('example workflows use node version 2', () => {
 		'%s picks entities with resource locators',
 		(_file, { nodes }) => {
 			for (const node of nodes.filter((n) => n.type.endsWith('.netLicensing'))) {
-				expect(node.typeVersion).toBe(2);
+				expect(node.typeVersion).toBe(2.1);
 				const fields = node.parameters.additionalFields as Record<string, unknown> | undefined;
 				for (const value of [
 					node.parameters.parentNumber,
+					node.parameters.number,
 					node.parameters.licenseTemplateNumber,
 					node.parameters.licensingModel ?? fields?.licensingModel,
 				]) {
@@ -261,5 +262,17 @@ describe('example workflows handle what goes wrong', () => {
 		expect(next('Check failed?', 1)).toBe('License valid?');
 		const failed = nodes.find((n) => n.name === 'Check failed?')!;
 		expect(JSON.stringify(failed.parameters)).toContain('$json.error');
+	});
+
+	it('03 says "not valid" when the service refuses the customer (HTTP 400 or 404)', () => {
+		const { nodes } = examples['../examples/03_check_a_license.json'];
+		const { conditions } = nodes.find((n) => n.name === 'Check failed?')!.parameters.conditions as {
+			conditions: Array<{ leftValue: string }>;
+		};
+		// A blocked customer is answered with 400; a 401, 429, outage or network failure has
+		// another status or none, and says nothing about the license.
+		expect(conditions[0].leftValue).toBe(
+			'={{ !!$json.error && ![400, 404].includes($json.status) }}',
+		);
 	});
 });

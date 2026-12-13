@@ -9,7 +9,7 @@ npm ci
 npm run dev             # local n8n with the node loaded
 npm run lint:typecheck  # lint and typecheck
 npm test                # unit tests, no network
-npm run check           # all of the above, coverage (90% of lines) and build
+npm run check           # all of the above, coverage (90% of lines and branches) and build
 npm run scan            # n8n's verification scanner on the local package
 npm run demo            # the nodes against the public demo account
 ```

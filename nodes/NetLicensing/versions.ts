@@ -1,6 +1,6 @@
 /**
- * What version 2 of the node changes. Saved workflows stay on version 1, whose
- * parameters and output must not change.
+ * What versions 2 and 2.1 of the node change. Saved nodes keep their version, so
+ * the parameters and output of a released version must not change.
  */
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { TYPE_FIELDS } from './fields';
@@ -112,6 +112,44 @@ export const byType = (properties: INodeProperties[]): INodeProperties[] =>
 			onVersion(property, [1, 2]),
 			onVersion({ ...property, options: rest }, [2.1]),
 		];
+	});
+
+/** The fields that name an existing item, with the list each can be picked from. */
+const TARGETS: Array<[field: string, resource: string, search: string, example: string]> = [
+	['number', 'product', 'searchProducts', 'P4F7L2'],
+	['number', 'productModule', 'searchProductModules', 'M001'],
+	['number', 'licenseTemplate', 'searchLicenseTemplates', 'E001'],
+	['number', 'licensee', 'searchLicensees', 'I001'],
+	['number', 'license', 'searchLicenses', 'L001'],
+	['sourceLicenseeNumber', 'licensee', 'searchLicensees', 'I001'],
+	['licenseeNumber', 'bundle', 'searchLicensees', 'I001'],
+];
+
+/**
+ * From version 2.1, the item an operation acts on can be picked from a list. It takes a number by
+ * default: that is what an earlier step or the user's own system usually provides.
+ */
+export const byTarget = (properties: INodeProperties[]): INodeProperties[] =>
+	properties.flatMap((property) => {
+		const resource = property.displayOptions?.show?.resource?.[0];
+		const target = TARGETS.find(([field, r]) => field === property.name && r === resource);
+		if (!target || property.type !== 'string') return [property];
+		const [, , search, example] = target;
+		const picker: INodeProperties = {
+			...property,
+			type: 'resourceLocator',
+			default: { mode: 'id', value: '' },
+			modes: [
+				{
+					displayName: 'From List',
+					name: 'list',
+					type: 'list',
+					typeOptions: { searchListMethod: search, searchable: true },
+				},
+				{ displayName: 'By Number', name: 'id', type: 'string', placeholder: `e.g. ${example}` },
+			],
+		};
+		return [onVersion(property, [1, 2]), onVersion(picker, [2.1])];
 	});
 
 /** The sort collection of version 2, for each resource whose filters had one. */
@@ -271,13 +309,16 @@ const MORE_FIELDS: Record<string, string[]> = {
 const ENTITY_OPERATIONS = ['get', 'list', 'create', 'update', 'activate', 'deactivate'];
 
 /** Where an operation returns entities with more than ten fields, and of which kind. */
-const RETURNS: Array<[kind: string, resource: string, operations: string[]]> = [
-	...Object.keys(SIMPLE_FIELDS)
-		.filter((kind) => kind !== 'discount')
-		.map((kind): [string, string, string[]] => [kind, kind, ENTITY_OPERATIONS]),
-	['discount', 'product', ['resolveDiscount']],
-	['license', 'bundle', ['obtain']],
-];
+const RETURNS: Array<[kind: string, resource: string, operations: string[], versions?: number[]]> =
+	[
+		...Object.keys(SIMPLE_FIELDS)
+			.filter((kind) => kind !== 'discount')
+			.map((kind): [string, string, string[]] => [kind, kind, ENTITY_OPERATIONS]),
+		// Version 2 keeps the template fields it was released with.
+		['licenseTemplate', 'product', ['resolveDiscount'], [2]],
+		['discount', 'product', ['resolveDiscount'], [2.1]],
+		['license', 'bundle', ['obtain']],
+	];
 
 const label = (field: string) =>
 	(field.charAt(0).toUpperCase() + field.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2')).replace(
@@ -293,9 +334,9 @@ const fieldOptions = (kind: string): INodePropertyOptions[] =>
 
 /** "Simplify" for the node on the canvas, "Output" when an AI agent uses it. */
 export const outputProperties: INodeProperties[] = RETURNS.flatMap(
-	([kind, resource, operations]): INodeProperties[] => {
+	([kind, resource, operations, versions = SINCE_2]): INodeProperties[] => {
 		const show = {
-			'@version': SINCE_2,
+			'@version': versions,
 			resource: [resource],
 			operation: operations,
 		};
@@ -345,8 +386,12 @@ export function keptFields(
 	output: string,
 	simplify: boolean,
 	selected: string[],
+	version = 2.1,
 ): string[] | undefined {
-	const kind = RETURNS.find(([, r, ops]) => r === resource && ops.includes(operation))?.[0];
+	const kind = RETURNS.find(
+		([, r, ops, versions = SINCE_2]) =>
+			r === resource && ops.includes(operation) && versions.includes(version),
+	)?.[0];
 	if (!kind || output === 'raw') return undefined;
 	if (output === 'selected') return ['number', ...selected];
 	return output === 'simplified' || simplify ? SIMPLE_FIELDS[kind] : undefined;

@@ -226,7 +226,8 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 		const hint =
 			status === 403 && infos.length === 0
 				? BLOCKED
-				: errorHint(status, retryAfter) || (status === 400 || status === 404 ? CHECK_INPUT : '');
+				: errorHint(status, retryAfter) ||
+					(status === 404 || (status === 400 && NOT_FOUND.test(message)) ? CHECK_NUMBER : '');
 		throw new NetLicensingError(hint ? `${message}. ${hint}` : message, status, infos);
 	}
 	return parsed ?? {};
@@ -235,7 +236,8 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 const BLOCKED =
 	'The request was blocked before it reached the API, for example because a webhook address points to localhost or a private network';
 
-const CHECK_INPUT = 'Check that the numbers entered exist and the values are allowed';
+const CHECK_NUMBER = 'Check that the number entered exists';
+const NOT_FOUND = /not found|does not exist/i;
 
 /** What to do about the statuses whose message alone does not say it. */
 function errorHint(status: number, retryAfter?: string): string {

@@ -10,7 +10,7 @@
         -200
       ],
       "parameters": {
-        "content": "## What it does\nCreates everything the other examples need:\n- a **product**: the software you sell\n- a **product module**: a part of it, with its licensing rule (here: *Subscription*)\n- a **license template**: your price list entry (here: 30 days, 10 EUR)\n\nIt also creates three data tables: `nlic_demo_setup`, `nlic_customers`, `nlic_events`.\n\n## Set up\nEach **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\n## Try it\nClick **Execute workflow**. Then open **NetLicensing 02**.\n\nRunning it again changes nothing. To start over, delete the row in `nlic_demo_setup`.",
+        "content": "## What it does\nCreates everything the other examples need:\n- a **product**: the software you sell\n- a **product module**: a part of it, with its licensing rule (here: *Subscription*)\n- a **license template**: your price list entry (here: 30 days, 10 EUR)\n\nIt also creates three data tables: `nlic_demo_setup`, `nlic_customers`, `nlic_events`.\n\n## Set up\nEach **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\n## Try it\nClick **Execute workflow**. Then open **NetLicensing 02**.\n\nRunning it again changes nothing. To start over, delete the row in `nlic_demo_setup` and the rows in `nlic_customers`: they belong to the old product.",
         "width": 540,
         "height": 640,
         "color": 4
@@ -177,7 +177,7 @@
     {
       "name": "Create the product",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         880,
         0
@@ -196,7 +196,7 @@
     {
       "name": "Add a subscription module",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         1100,
         0
@@ -224,7 +224,7 @@
     {
       "name": "Add a 30-day license template",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         1320,
         0
@@ -241,11 +241,11 @@
         "licenseType": "TIMEVOLUME",
         "additionalFields": {
           "number": "=nlic_template_{{ $now.toMillis() }}",
-          "timeVolume": 30,
-          "timeVolumePeriod": "DAY",
           "price": 10,
           "currency": "EUR"
-        }
+        },
+        "timeVolume": 30,
+        "timeVolumePeriod": "DAY"
       },
       "id": "08d1c88d-3baf-5bc2-bf7b-e9d6377113f1"
     },

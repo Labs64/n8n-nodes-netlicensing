@@ -28,6 +28,7 @@ import {
 import { entityFields, REQUIRED_FIELDS, TYPE_FIELDS } from './fields';
 import { createSend } from './transport';
 import {
+	byTarget,
 	byType,
 	byVersion,
 	keptFields,
@@ -354,7 +355,9 @@ async function loadOptionsFor(
 
 function toOption(item: Record<string, unknown>) {
 	const value = String(item.number ?? item.name);
-	return { name: item.name && item.number ? `${item.name} (${item.number})` : value, value };
+	// Licenses often share a name, so their customer helps to tell them apart.
+	const detail = [item.number, item.licenseeNumber].filter(Boolean).join(', ');
+	return { name: item.name && item.number ? `${item.name} (${detail})` : value, value };
 }
 
 /** How many pages one search request reads while nothing matches. */
@@ -385,7 +388,7 @@ async function searchList(
 }
 
 /** The list searches behind the resource locators of version 2. */
-const listSearch = Object.fromEntries(
+const parentSearches = Object.fromEntries(
 	Object.entries(SEARCH_METHODS).map(([loader, search]) => {
 		const [resource, operation] =
 			loader === 'getLicensingModels'
@@ -404,6 +407,14 @@ const listSearch = Object.fromEntries(
 		];
 	}),
 );
+
+/** Every list search: the parents of version 2, and the licenses of version 2.1. */
+const listSearch = {
+	...parentSearches,
+	async searchLicenses(this: ILoadOptionsFunctions, query?: string, token?: string) {
+		return await searchList.call(this, 'license', 'list', query, token);
+	},
+};
 
 export class NetLicensing implements INodeType {
 	description: INodeTypeDescription = {
@@ -424,298 +435,300 @@ export class NetLicensing implements INodeType {
 		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'netLicensingApi', required: true }],
 		usableAsTool: true,
-		properties: byType(
-			byVersion([
-				{
-					displayName: 'Resource',
-					name: 'resource',
-					type: 'options',
-					noDataExpression: true,
-					options: resourceOptions,
-					default: 'licensee',
-				},
-				...operationProperties,
-				...numberProperties,
-				...parentProperties,
-				{
-					displayName: 'License Template Name or ID',
-					name: 'licenseTemplateNumber',
-					type: 'options',
-					typeOptions: { loadOptionsMethod: 'getLicenseTemplates' },
-					default: '',
-					required: true,
-					description:
-						'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-					displayOptions: {
-						show: { resource: ['license'], operation: ['create'] },
+		properties: byTarget(
+			byType(
+				byVersion([
+					{
+						displayName: 'Resource',
+						name: 'resource',
+						type: 'options',
+						noDataExpression: true,
+						options: resourceOptions,
+						default: 'licensee',
 					},
-				},
-				...entityFields,
-				{
-					displayName: 'Report',
-					name: 'reportName',
-					type: 'options',
-					options: [
-						{
-							name: 'Licenses and Revenue per Day',
-							value: 'licenses-revenue-day',
+					...operationProperties,
+					...numberProperties,
+					...parentProperties,
+					{
+						displayName: 'License Template Name or ID',
+						name: 'licenseTemplateNumber',
+						type: 'options',
+						typeOptions: { loadOptionsMethod: 'getLicenseTemplates' },
+						default: '',
+						required: true,
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+						displayOptions: {
+							show: { resource: ['license'], operation: ['create'] },
 						},
-						{ name: 'Requests per Day', value: 'requests-day' },
-						{ name: 'Revenue per License Type', value: 'revenue-license-type' },
-					],
-					default: 'requests-day',
-					required: true,
-					displayOptions: { show: { resource: ['report'], operation: ['get'] } },
-				},
-				{
-					displayName: 'Report Filters',
-					name: 'reportFilters',
-					type: 'fixedCollection',
-					typeOptions: { multipleValues: true },
-					placeholder: 'Add Filter',
-					default: {},
-					description: 'Such as start, end and unit',
-					displayOptions: { show: { resource: ['report'], operation: ['get'] } },
-					options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
-				},
-				{
-					displayName: 'Promo Code',
-					name: 'promoCode',
-					type: 'string',
-					default: '',
-					required: true,
-					displayOptions: {
-						show: { resource: ['product'], operation: ['resolveDiscount'] },
 					},
-				},
-				{
-					displayName: 'Options',
-					name: 'resolveOptions',
-					type: 'collection',
-					placeholder: 'Add Option',
-					default: {},
-					displayOptions: {
-						show: { resource: ['product'], operation: ['resolveDiscount'] },
+					...entityFields,
+					{
+						displayName: 'Report',
+						name: 'reportName',
+						type: 'options',
+						options: [
+							{
+								name: 'Licenses and Revenue per Day',
+								value: 'licenses-revenue-day',
+							},
+							{ name: 'Requests per Day', value: 'requests-day' },
+							{ name: 'Revenue per License Type', value: 'revenue-license-type' },
+						],
+						default: 'requests-day',
+						required: true,
+						displayOptions: { show: { resource: ['report'], operation: ['get'] } },
 					},
-					options: [
-						{
-							displayName: 'Cart Total',
-							name: 'cartTotal',
-							type: 'string',
-							default: '',
-							placeholder: 'e.g. 49.90',
-							description: 'Some discounts apply only from a minimum cart total',
-						},
-					],
-				},
-				{
-					displayName: 'Options',
-					name: 'obtainOptions',
-					type: 'collection',
-					placeholder: 'Add Option',
-					default: {},
-					displayOptions: {
-						show: { resource: ['bundle'], operation: ['obtain'] },
+					{
+						displayName: 'Report Filters',
+						name: 'reportFilters',
+						type: 'fixedCollection',
+						typeOptions: { multipleValues: true },
+						placeholder: 'Add Filter',
+						default: {},
+						description: 'Such as start, end and unit',
+						displayOptions: { show: { resource: ['report'], operation: ['get'] } },
+						options: [{ displayName: 'Filter', name: 'filter', values: nameValueValues }],
 					},
-					options: [
-						{
-							displayName: 'Transaction Number',
-							name: 'transactionNumber',
-							type: 'string',
-							default: '',
-							description: 'Existing transaction to link the licenses to',
+					{
+						displayName: 'Promo Code',
+						name: 'promoCode',
+						type: 'string',
+						default: '',
+						required: true,
+						displayOptions: {
+							show: { resource: ['product'], operation: ['resolveDiscount'] },
 						},
-					],
-				},
-				{
-					displayName: 'Source Licensee Number',
-					name: 'sourceLicenseeNumber',
-					type: 'string',
-					default: '',
-					required: true,
-					description:
-						'Licensee whose licenses move to the one above. It must be marked for transfer and belong to the same product.',
-					displayOptions: {
-						show: { resource: ['licensee'], operation: ['transfer'] },
 					},
-				},
-				{
-					displayName: 'Licensee Number',
-					name: 'licenseeNumber',
-					type: 'string',
-					default: '',
-					required: true,
-					description: 'Licensee obtaining the bundle',
-					displayOptions: {
-						show: { resource: ['bundle'], operation: ['obtain'] },
+					{
+						displayName: 'Options',
+						name: 'resolveOptions',
+						type: 'collection',
+						placeholder: 'Add Option',
+						default: {},
+						displayOptions: {
+							show: { resource: ['product'], operation: ['resolveDiscount'] },
+						},
+						options: [
+							{
+								displayName: 'Cart Total',
+								name: 'cartTotal',
+								type: 'string',
+								default: '',
+								placeholder: 'e.g. 49.90',
+								description: 'Some discounts apply only from a minimum cart total',
+							},
+						],
 					},
-				},
-				{
-					displayName: 'Options',
-					name: 'deleteOptions',
-					type: 'collection',
-					placeholder: 'Add Option',
-					default: {},
-					displayOptions: {
-						show: { resource: CASCADING, operation: ['delete'] },
+					{
+						displayName: 'Options',
+						name: 'obtainOptions',
+						type: 'collection',
+						placeholder: 'Add Option',
+						default: {},
+						displayOptions: {
+							show: { resource: ['bundle'], operation: ['obtain'] },
+						},
+						options: [
+							{
+								displayName: 'Transaction Number',
+								name: 'transactionNumber',
+								type: 'string',
+								default: '',
+								description: 'Existing transaction to link the licenses to',
+							},
+						],
 					},
-					options: [
-						{
-							displayName: 'Force Cascade',
-							name: 'forceCascade',
-							type: 'boolean',
-							default: false,
-							description:
-								'Whether to also delete what depends on it, for example the licenses of a licensee. This cannot be undone.',
+					{
+						displayName: 'Source Licensee Number',
+						name: 'sourceLicenseeNumber',
+						type: 'string',
+						default: '',
+						required: true,
+						description:
+							'Licensee whose licenses move to the one above. It must be marked for transfer and belong to the same product.',
+						displayOptions: {
+							show: { resource: ['licensee'], operation: ['transfer'] },
 						},
-					],
-				},
-				{
-					displayName: 'Return All',
-					name: 'returnAll',
-					type: 'boolean',
-					default: false,
-					description: 'Whether to return all results or only up to a given limit',
-					displayOptions: { show: { operation: LIST_OPERATIONS } },
-				},
-				{
-					displayName: 'Limit',
-					name: 'limit',
-					type: 'number',
-					typeOptions: { minValue: 1 },
-					default: 50,
-					description: 'Max number of results to return',
-					displayOptions: {
-						show: { operation: LIST_OPERATIONS, returnAll: [false] },
 					},
-				},
-				...filterProperties,
-				...sortProperties(filterProperties),
-				...outputProperties,
-				{
-					displayName: 'Options',
-					name: 'validateOptions',
-					type: 'collection',
-					placeholder: 'Add Option',
-					default: {},
-					displayOptions: {
-						show: { resource: ['licensee'], operation: ['validate'] },
+					{
+						displayName: 'Licensee Number',
+						name: 'licenseeNumber',
+						type: 'string',
+						default: '',
+						required: true,
+						description: 'Licensee obtaining the bundle',
+						displayOptions: {
+							show: { resource: ['bundle'], operation: ['obtain'] },
+						},
 					},
-					options: [
-						{
-							displayName: 'Custom Properties',
-							name: 'customProperties',
-							type: 'fixedCollection',
-							typeOptions: { multipleValues: true },
-							placeholder: 'Add Property',
-							default: {},
-							description: 'Stored on the licensee if this call creates it',
-							options: [
-								{
-									displayName: 'Property',
-									name: 'property',
-									values: nameValueValues,
-								},
-							],
+					{
+						displayName: 'Options',
+						name: 'deleteOptions',
+						type: 'collection',
+						placeholder: 'Add Option',
+						default: {},
+						displayOptions: {
+							show: { resource: CASCADING, operation: ['delete'] },
 						},
-						{
-							displayName: 'Dry Run',
-							name: 'dryRun',
-							type: 'boolean',
-							default: false,
-							description: 'Whether to validate without saving any changes',
-						},
-						{
-							displayName: 'For Offline Use',
-							name: 'forOfflineUse',
-							type: 'boolean',
-							default: false,
-							description: 'Whether to prepare the response for offline validation',
-						},
-						{
-							displayName: 'Licensee Name',
-							name: 'licenseeName',
-							type: 'string',
-							default: '',
-						},
-						{
-							displayName: 'Licensee Secret',
-							name: 'licenseeSecret',
-							type: 'string',
-							typeOptions: { password: true },
-							default: '',
-						},
-						{
-							displayName: 'Product Name or ID',
-							name: 'productNumber',
-							type: 'options',
-							typeOptions: { loadOptionsMethod: 'getProducts' },
-							default: '',
-							description:
-								'Required only when licensee auto-create is enabled for the product. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-						},
-					],
-				},
-				{
-					displayName: 'Module Parameters',
-					name: 'moduleParameters',
-					type: 'fixedCollection',
-					typeOptions: { multipleValues: true },
-					placeholder: 'Add Parameter',
-					default: {},
-					description:
-						'Input some licensing models need. Floating: Session ID and Action. Node-Locked: Node Secret. Pay-per-Use: Used or Reserve Quantity.',
-					displayOptions: {
-						show: { resource: ['licensee'], operation: ['validate'] },
+						options: [
+							{
+								displayName: 'Force Cascade',
+								name: 'forceCascade',
+								type: 'boolean',
+								default: false,
+								description:
+									'Whether to also delete what depends on it, for example the licenses of a licensee. This cannot be undone.',
+							},
+						],
 					},
-					options: [
-						{
-							displayName: 'Parameter',
-							name: 'parameter',
-							values: [
-								{
-									displayName: 'Module Number',
-									name: 'moduleNumber',
-									type: 'string',
-									default: '',
-								},
-								{
-									displayName: 'Parameter Name',
-									name: 'name',
-									type: 'options',
-									options: [
-										{
-											name: 'Action (Floating: checkOut or checkIn)',
-											value: 'action',
-										},
-										{
-											name: 'Max Checkout Validity (Floating, Seconds)',
-											value: 'maxCheckoutValidity',
-										},
-										{ name: 'Node Secret (Node-Locked)', value: 'nodeSecret' },
-										{
-											name: 'Reserve Quantity (Pay-per-Use)',
-											value: 'reserveQuantity',
-										},
-										{ name: 'Session ID (Floating)', value: 'sessionId' },
-										{
-											name: 'Used Quantity (Pay-per-Use)',
-											value: 'usedQuantity',
-										},
-									],
-									default: 'sessionId',
-								},
-								{
-									displayName: 'Value',
-									name: 'value',
-									type: 'string',
-									default: '',
-								},
-							],
+					{
+						displayName: 'Return All',
+						name: 'returnAll',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to return all results or only up to a given limit',
+						displayOptions: { show: { operation: LIST_OPERATIONS } },
+					},
+					{
+						displayName: 'Limit',
+						name: 'limit',
+						type: 'number',
+						typeOptions: { minValue: 1 },
+						default: 50,
+						description: 'Max number of results to return',
+						displayOptions: {
+							show: { operation: LIST_OPERATIONS, returnAll: [false] },
 						},
-					],
-				},
-			]),
+					},
+					...filterProperties,
+					...sortProperties(filterProperties),
+					...outputProperties,
+					{
+						displayName: 'Options',
+						name: 'validateOptions',
+						type: 'collection',
+						placeholder: 'Add Option',
+						default: {},
+						displayOptions: {
+							show: { resource: ['licensee'], operation: ['validate'] },
+						},
+						options: [
+							{
+								displayName: 'Custom Properties',
+								name: 'customProperties',
+								type: 'fixedCollection',
+								typeOptions: { multipleValues: true },
+								placeholder: 'Add Property',
+								default: {},
+								description: 'Stored on the licensee if this call creates it',
+								options: [
+									{
+										displayName: 'Property',
+										name: 'property',
+										values: nameValueValues,
+									},
+								],
+							},
+							{
+								displayName: 'Dry Run',
+								name: 'dryRun',
+								type: 'boolean',
+								default: false,
+								description: 'Whether to validate without saving any changes',
+							},
+							{
+								displayName: 'For Offline Use',
+								name: 'forOfflineUse',
+								type: 'boolean',
+								default: false,
+								description: 'Whether to prepare the response for offline validation',
+							},
+							{
+								displayName: 'Licensee Name',
+								name: 'licenseeName',
+								type: 'string',
+								default: '',
+							},
+							{
+								displayName: 'Licensee Secret',
+								name: 'licenseeSecret',
+								type: 'string',
+								typeOptions: { password: true },
+								default: '',
+							},
+							{
+								displayName: 'Product Name or ID',
+								name: 'productNumber',
+								type: 'options',
+								typeOptions: { loadOptionsMethod: 'getProducts' },
+								default: '',
+								description:
+									'Required only when licensee auto-create is enabled for the product. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+							},
+						],
+					},
+					{
+						displayName: 'Module Parameters',
+						name: 'moduleParameters',
+						type: 'fixedCollection',
+						typeOptions: { multipleValues: true },
+						placeholder: 'Add Parameter',
+						default: {},
+						description:
+							'Input some licensing models need. Floating: Session ID and Action. Node-Locked: Node Secret. Pay-per-Use: Used or Reserve Quantity.',
+						displayOptions: {
+							show: { resource: ['licensee'], operation: ['validate'] },
+						},
+						options: [
+							{
+								displayName: 'Parameter',
+								name: 'parameter',
+								values: [
+									{
+										displayName: 'Module Number',
+										name: 'moduleNumber',
+										type: 'string',
+										default: '',
+									},
+									{
+										displayName: 'Parameter Name',
+										name: 'name',
+										type: 'options',
+										options: [
+											{
+												name: 'Action (Floating: checkOut or checkIn)',
+												value: 'action',
+											},
+											{
+												name: 'Max Checkout Validity (Floating, Seconds)',
+												value: 'maxCheckoutValidity',
+											},
+											{ name: 'Node Secret (Node-Locked)', value: 'nodeSecret' },
+											{
+												name: 'Reserve Quantity (Pay-per-Use)',
+												value: 'reserveQuantity',
+											},
+											{ name: 'Session ID (Floating)', value: 'sessionId' },
+											{
+												name: 'Used Quantity (Pay-per-Use)',
+												value: 'usedQuantity',
+											},
+										],
+										default: 'sessionId',
+									},
+									{
+										displayName: 'Value',
+										name: 'value',
+										type: 'string',
+										default: '',
+									},
+								],
+							},
+						],
+					},
+				]),
+			),
 		),
 	};
 
@@ -759,6 +772,7 @@ export class NetLicensing implements INodeType {
 							(this.getNodeParameter('output', i, '') as string) || '',
 							this.getNodeParameter('simplify', i, false) === true,
 							this.getNodeParameter('outputFields', i, []) as string[],
+							this.getNode().typeVersion,
 						)
 					: undefined;
 				const push = (entry: unknown) => {

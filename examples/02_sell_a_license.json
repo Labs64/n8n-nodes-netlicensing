@@ -145,7 +145,7 @@
     {
       "name": "Create the customer",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         880,
         120
@@ -236,7 +236,7 @@
     {
       "name": "Give the customer a license",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         1320,
         0

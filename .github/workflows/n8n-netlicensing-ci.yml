@@ -53,7 +53,7 @@ jobs:
         if: matrix.node-version != 24
         run: npm test
 
-      # Same tests, with the coverage gate (90% of the lines)
+      # Same tests, with the coverage gate (90% of the lines and branches)
       - name: Run tests with the coverage gate
         if: matrix.node-version == 24
         run: npm run test:coverage

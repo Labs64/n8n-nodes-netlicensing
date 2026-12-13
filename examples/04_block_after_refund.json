@@ -160,7 +160,7 @@
     {
       "name": "Block the customer",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         880,
         -200
@@ -168,14 +168,18 @@
       "parameters": {
         "resource": "licensee",
         "operation": "deactivate",
-        "number": "={{ $json.licenseeNumber }}"
+        "number": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.licenseeNumber }}"
+        }
       },
       "id": "632ec0a9-2be7-5eba-b5c0-637c900b52ec"
     },
     {
       "name": "Unblock the customer",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
         880,
         0
@@ -183,7 +187,11 @@
       "parameters": {
         "resource": "licensee",
         "operation": "activate",
-        "number": "={{ $json.licenseeNumber }}"
+        "number": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.licenseeNumber }}"
+        }
       },
       "id": "20e39295-9234-5b19-b75f-a79155f908b9"
     },
