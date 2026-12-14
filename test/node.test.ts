@@ -264,6 +264,67 @@ describe('example workflows handle what goes wrong', () => {
 		expect(JSON.stringify(failed.parameters)).toContain('$json.error');
 	});
 
+	it('02 classifies a new customer and carries on if that fails', () => {
+		const { connections, nodes } = examples['../examples/02_sell_a_license.json'];
+		const next = (from: string, output = 0) => connections[from].main[output][0].node;
+		expect(next('Already a customer?', 1)).toBe('Classify the customer');
+		expect(next('Classify the customer')).toBe('Create the customer');
+		const classify = nodes.find((n) => n.name === 'Classify the customer') as unknown as {
+			onError: string;
+			parameters: Record<string, string>;
+		};
+		expect(classify.onError).toBe('continueRegularOutput');
+		expect(classify.parameters.url).toBe('https://openrouter.ai/api/alpha/decisions');
+		expect(classify.parameters.nodeCredentialType).toBe('openRouterApi');
+		for (const part of ['typesafe/jev-1.14', 'business', 'education', 'private', 'unclear']) {
+			expect(classify.parameters.jsonBody).toContain(part);
+		}
+		// OpenRouter content filters can block email addresses, and the domain is enough.
+		expect(classify.parameters.jsonBody).toContain('.json.Email.split("@").pop()');
+		expect(classify.parameters.jsonBody).not.toContain('.json.Name');
+		const create = JSON.stringify(nodes.find((n) => n.name === 'Create the customer'));
+		expect(create).toContain('customerType');
+		expect(create).toContain("answers?.type?.choice ?? 'unclear'");
+	});
+
+	it('keeps the customer type in the customers table too', () => {
+		const find = (file: string, name: string) =>
+			JSON.stringify(examples[file].nodes.find((n) => n.name === name)!.parameters);
+		expect(find('../examples/01_setup_demo_shop.json', 'Table: customers')).toContain(
+			'"name":"customerType"',
+		);
+		expect(find('../examples/02_sell_a_license.json', 'Remember the customer')).toContain(
+			"\"customerType\":\"={{ $('Classify the customer').item.json.answers?.type?.choice ?? 'unclear' }}\"",
+		);
+	});
+
+	it('saves how likely a new customer is spam, or unknown', () => {
+		const find = (file: string, name: string) =>
+			JSON.stringify(examples[file].nodes.find((n) => n.name === name)!.parameters);
+		const sell = '../examples/02_sell_a_license.json';
+		const spam = "={{ $('Classify the customer').item.json.answers?.spam?.noul?.toFixed(2) ?? 'unknown' }}";
+		expect(find(sell, 'Classify the customer')).toContain('type: \\"noul\\"');
+		expect(find(sell, 'Create the customer')).toContain(`"name":"spamProbability","value":"${spam}"`);
+		expect(find(sell, 'Remember the customer')).toContain(`"spamProbability":"${spam}"`);
+		expect(find('../examples/01_setup_demo_shop.json', 'Table: customers')).toContain(
+			'"name":"spamProbability"',
+		);
+	});
+
+	it('creates and selects the optional OpenRouter credential on a local start', () => {
+		const files = import.meta.glob<string>(
+			['../docker-compose.yaml', '../docker/start-n8n.sh', '../.env.example'],
+			{ eager: true, query: '?raw', import: 'default' },
+		);
+		for (const text of Object.values(files)) expect(text).toContain('OPENROUTER_API_KEY');
+		expect(Object.keys(files)).toHaveLength(3);
+		const start = files['../docker/start-n8n.sh'];
+		expect(start).toContain('nodeCredentialType === "openRouterApi"');
+		// Without a key there is no credential, so no name or email leaves n8n.
+		expect(start).toContain('process.env.OPENROUTER_API_KEY) {');
+		expect(start).toContain('[ -z "${OPENROUTER_API_KEY:-}" ] || credential nlicDemoOpenRouter');
+	});
+
 	it('gives the links n8n builds the port that docker compose publishes', () => {
 		const [compose] = Object.values(
 			import.meta.glob<string>('../docker-compose.yaml', {

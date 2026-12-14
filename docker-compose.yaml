@@ -18,6 +18,7 @@ services:
       - IMPORT_EXAMPLES=${IMPORT_EXAMPLES:-false}
       # For the examples' credentials, see .env.example.
       - NETLICENSING_API_KEY=${NETLICENSING_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - DEMO_FORM_PASSWORD=${DEMO_FORM_PASSWORD:-}
     entrypoint: ["tini", "--", "/bin/sh", "/opt/local/start-n8n.sh"]
     volumes:

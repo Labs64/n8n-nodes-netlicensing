@@ -96,6 +96,14 @@
             {
               "name": "remindedFor",
               "type": "string"
+            },
+            {
+              "name": "customerType",
+              "type": "string"
+            },
+            {
+              "name": "spamProbability",
+              "type": "string"
             }
           ]
         },
