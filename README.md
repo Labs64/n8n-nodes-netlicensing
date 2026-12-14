@@ -193,7 +193,10 @@ to copy around.
 2. Add your credentials:
    - **Local start:** copy `.env.example` to `.env` first and put the API key of
      a test account in it. The credential **NetLicensing demo API Key** and the
-     form password are then created and selected for you.
+     form password are then created and selected for you. An OpenRouter key
+     there is optional, for the customer type in 02. It takes effect when 02 is
+     first imported: add it later and you select the credential yourself; to
+     stop sending data, delete the credential in n8n.
    - **Manual import:** create a **NetLicensing API** credential and, for the
      forms in 02 to 04, a **Basic Auth** credential. Open each NetLicensing node
      once, so that it takes the credential, and select Basic Auth on the form
@@ -214,6 +217,16 @@ Creates a product, a module and a license template, and remembers their numbers.
 ### 02 · Sell a license
 
 An order form creates the customer (a *licensee*) and gives them a license. [Workflow file](examples/02_sell_a_license.json)
+
+Optionally, it also classifies a new customer as `business`, `education`,
+`private` or `unclear` with the Jev 1.14 model and saves that as the custom
+property `customerType`. It also saves how likely the sign-up is spam, from
+`0.00` to `1.00`, as `spamProbability`, judged from the domain alone. For this, add an **OpenRouter** credential to
+**Classify the customer**; only the domain of the customer's email address is
+then sent to OpenRouter and TypeSafe. It is an estimate: do not base a price or access on it.
+Without the credential, or if the call fails, the type is `unclear` and the spam
+probability `unknown`. n8n runs the
+workflow without the credential, but publishes it only with one. Each call costs OpenRouter credits.
 
 ![02 · Sell a license](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/02_sell_a_license.png)
 

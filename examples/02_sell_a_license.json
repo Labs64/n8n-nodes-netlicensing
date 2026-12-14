@@ -10,9 +10,9 @@
         -200
       ],
       "parameters": {
-        "content": "## What it does\nA customer orders, and gets a license that is valid for 30 days.\nNetLicensing calls a customer a **licensee**.\n\nThe same email orders again: the same licensee gets one more license.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once. The form also needs a **Basic Auth** credential: the local Docker start creates it; otherwise create one on the first node.\n\n## Try it\nClick **Execute workflow**. A form opens: enter a name and an email address. Then check it with **NetLicensing 03**.\n\n**In your shop:** replace the form with your payment trigger.",
+        "content": "## What it does\nA customer orders, and gets a license that is valid for 30 days.\nNetLicensing calls a customer a **licensee**.\n\nThe same email orders again: the same licensee gets one more license.\n\nFor a new customer, Jev 1.14 (an AI model) estimates the type: business, education, private or unclear. It is saved as the custom property `customerType` and in the `nlic_customers` table. It also estimates how likely the sign-up is spam, from 0.00 to 1.00, saved as `spamProbability` (`unknown` if the call fails). Nobody is rejected. A table made before these columns existed needs them: add `customerType` and `spamProbability` as text columns.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once. The form also needs a **Basic Auth** credential: the local Docker start creates it; otherwise create one on the first node.\n\n**Optional:** add an **OpenRouter** credential to **Classify the customer**. Only the email domain (after the @) then goes to OpenRouter and TypeSafe. Without it, the type is `unclear`, and n8n can run this workflow but not publish it. Every type `unclear`? Check the output of **Classify the customer**. Each call costs OpenRouter credits.\n\n## Try it\nClick **Execute workflow**. A form opens: enter a name and an email address. Then check it with **NetLicensing 03**.\n\n**In your shop:** replace the form with your payment trigger.",
         "width": 540,
-        "height": 640,
+        "height": 780,
         "color": 4
       },
       "id": "55e03d7e-14c5-5e14-8fb6-609fa99516ab"
@@ -28,7 +28,7 @@
       "parameters": {
         "authentication": "basicAuth",
         "formTitle": "Buy the demo app",
-        "formDescription": "A test order. No payment is taken.",
+        "formDescription": "A test order. No payment is taken. The domain of your email address may be sent to OpenRouter and TypeSafe to estimate the customer type and spam risk.",
         "formFields": {
           "values": [
             {
@@ -143,11 +143,34 @@
       "id": "69b953c4-9caa-54fe-839f-257ab91c1aef"
     },
     {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/alpha/decisions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"typesafe/jev-1.14\", state: { emailDomain: $(\"Order form\").item.json.Email.split(\"@\").pop().toLowerCase() }, questions: { type: { type: \"choice\", instructions: \"What type of customer is this, judging by `emailDomain`?\", criteria: { business: \"Company email domain\", education: \"University or school email domain\", private: \"Personal email provider\", unclear: \"Not enough to tell\" } }, spam: { type: \"noul\", instructions: \"The `emailDomain` belongs to a disposable, fake or spam sign-up.\" } } }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "7c1e4b9a-3d52-4f8e-9a61-2b0d5e8c4f13",
+      "name": "Classify the customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
       "name": "Create the customer",
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
       "typeVersion": 2.1,
       "position": [
-        880,
+        1100,
         120
       ],
       "parameters": {
@@ -160,7 +183,19 @@
         },
         "additionalFields": {
           "number": "=nlic_customer_{{ $now.toMillis() }}",
-          "name": "={{ $('Order form').item.json.Name }}"
+          "name": "={{ $('Order form').item.json.Name }}",
+          "customProperties": {
+            "property": [
+              {
+                "name": "customerType",
+                "value": "={{ $('Classify the customer').item.json.answers?.type?.choice ?? 'unclear' }}"
+              },
+              {
+                "name": "spamProbability",
+                "value": "={{ $('Classify the customer').item.json.answers?.spam?.noul?.toFixed(2) ?? 'unknown' }}"
+              }
+            ]
+          }
         }
       },
       "id": "fd6ee4cd-7271-548b-9b00-d687924b5f08"
@@ -170,7 +205,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1100,
+        1320,
         120
       ],
       "parameters": {
@@ -196,7 +231,9 @@
           "value": {
             "email": "={{ $('Order form').item.json.Email }}",
             "name": "={{ $('Order form').item.json.Name }}",
-            "licenseeNumber": "={{ $json.number }}"
+            "licenseeNumber": "={{ $json.number }}",
+            "customerType": "={{ $('Classify the customer').item.json.answers?.type?.choice ?? 'unclear' }}",
+            "spamProbability": "={{ $('Classify the customer').item.json.answers?.spam?.noul?.toFixed(2) ?? 'unknown' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -226,6 +263,24 @@
               "required": false,
               "defaultMatch": false,
               "canBeUsedToMatch": true
+            },
+            {
+              "id": "customerType",
+              "displayName": "customerType",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "spamProbability",
+              "displayName": "spamProbability",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
             }
           ]
         },
@@ -238,7 +293,7 @@
       "type": "@labs64/n8n-nodes-netlicensing.netLicensing",
       "typeVersion": 2.1,
       "position": [
-        1320,
+        1540,
         0
       ],
       "parameters": {
@@ -266,7 +321,7 @@
       "type": "n8n-nodes-base.form",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
         0
       ],
       "parameters": {
@@ -324,7 +379,7 @@
         ],
         [
           {
-            "node": "Create the customer",
+            "node": "Classify the customer",
             "type": "main",
             "index": 0
           }
@@ -358,6 +413,17 @@
         [
           {
             "node": "Show the confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify the customer": {
+      "main": [
+        [
+          {
+            "node": "Create the customer",
             "type": "main",
             "index": 0
           }

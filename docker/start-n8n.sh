@@ -73,6 +73,8 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
 
     credential nlicDemoApiKey "NetLicensing demo API Key" netLicensingApi \
       "${NETLICENSING_API_KEY:-}" '{ apiKey: process.env.NETLICENSING_API_KEY || "" }'
+    [ -z "${OPENROUTER_API_KEY:-}" ] || credential nlicDemoOpenRouter "NetLicensing demo OpenRouter key" openRouterApi \
+      "${OPENROUTER_API_KEY:-}" '{ apiKey: process.env.OPENROUTER_API_KEY }'
     credential nlicDemoForm "NetLicensing demo form password" httpBasicAuth \
       "${DEMO_FORM_PASSWORD:-}" '{ user: "demo", password: process.env.FORM_PASSWORD }'
       echo "The example credentials are ready."
@@ -90,6 +92,10 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
       for (const node of workflow.nodes) {
         if (node.type.startsWith("@labs64/")) {
           node.credentials = { netLicensingApi: { id: "nlicDemoApiKey", name: "NetLicensing demo API Key" } };
+        } else if (node.parameters.nodeCredentialType === "openRouterApi") {
+          if (process.env.OPENROUTER_API_KEY) {
+            node.credentials = { openRouterApi: { id: "nlicDemoOpenRouter", name: "NetLicensing demo OpenRouter key" } };
+          }
         } else if (node.parameters.authentication === "basicAuth") {
           node.credentials = { httpBasicAuth: { id: "nlicDemoForm", name: "NetLicensing demo form password" } };
         }
@@ -105,6 +111,6 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
 fi
 
 # n8n itself has no use for the secrets.
-unset NETLICENSING_API_KEY DEMO_FORM_PASSWORD FORM_PASSWORD
+unset NETLICENSING_API_KEY OPENROUTER_API_KEY DEMO_FORM_PASSWORD FORM_PASSWORD
 
 exec /docker-entrypoint.sh "$@"
