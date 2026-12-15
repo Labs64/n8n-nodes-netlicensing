@@ -1,5 +1,6 @@
 import { NodeHelpers, type INodeProperties } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
+import codex from '../nodes/NetLicensing/NetLicensing.node.json';
 import { NetLicensing } from '../nodes/NetLicensing/NetLicensing.node';
 
 const node = new NetLicensing();
@@ -90,6 +91,10 @@ async function run(
 const rl = (value: string) => ({ __rl: true, mode: 'list', value });
 
 describe('node versions', () => {
+	it('names the default version in the codex file', () => {
+		expect(codex.nodeVersion).toBe(String(description.defaultVersion));
+	});
+
 	it('offers version 2.1 to new nodes and keeps the earlier ones', () => {
 		expect(description.version).toEqual([1, 2, 2.1]);
 		expect(description.defaultVersion).toBe(2.1);
