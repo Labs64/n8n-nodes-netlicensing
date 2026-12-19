@@ -52,6 +52,13 @@ describe('what the public tunnel lets through', () => {
 		expect(files['../docker/start-n8n.sh']).toContain('[ "${#DEMO_FORM_PASSWORD}" -lt 12 ]');
 	});
 
+	it('replaces a stored password of your own when the tunnel starts without one', () => {
+		const script = files['../docker/start-n8n.sh'];
+		expect(script).toContain('generated-form-password');
+		// A fourth argument that is not empty replaces the stored credential.
+		expect(script).toContain('"${FORM_PASSWORD}" \'{ user: "demo", password: process.env.FORM_PASSWORD }\'');
+	});
+
 	it('starts everything with one command', () => {
 		const { scripts } = JSON.parse(files['../package.json']) as { scripts: Record<string, string> };
 		expect(scripts.examples).toBe(

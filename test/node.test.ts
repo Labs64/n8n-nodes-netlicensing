@@ -6,7 +6,7 @@ async function run(params: Record<string, unknown>, status = 200, continueOnFail
 	const request = vi.fn<(credential: string, options: Record<string, unknown>) => Promise<object>>(
 		async () => ({
 			statusCode: status,
-			body: status < 400 ? {} : { infos: { info: [{ type: 'ERROR', value: 'Nope' }] } },
+			body: { infos: { info: status < 400 ? [] : [{ type: 'ERROR', value: 'Nope' }] } },
 		}),
 	);
 	const [output] = await new NetLicensing().execute.call({
@@ -347,5 +347,37 @@ describe('example workflows handle what goes wrong', () => {
 		expect(conditions[0].leftValue).toBe(
 			'={{ !!$json.error && ![400, 404].includes($json.status) }}',
 		);
+	});
+});
+
+describe('a filter that was added but holds nothing', () => {
+	const listOf = (resource: string, filters: Record<string, unknown>) => ({
+		resource,
+		operation: 'list',
+		filters,
+	});
+
+	it.each<[string, string, Record<string, unknown>]>([
+		['an empty licensee', 'license', { licenseeNumber: '' }],
+		['a missing licensee', 'license', { licenseeNumber: undefined }],
+		['a null licensee', 'license', { licenseeNumber: null }],
+		['an empty product', 'licensee', { productNumber: '' }],
+		['a missing custom value', 'licensee', { customFilters: { filter: [{ name: 'name' }] } }],
+		['an empty custom value', 'licensee', { customFilters: { filter: [{ name: 'name', value: '' }] } }],
+		['a missing custom name', 'licensee', { customFilters: { filter: [{ value: 'Ann' }] } }],
+	])('stops Get Many: %s', async (_what, resource, filters) => {
+		await expect(run(listOf(resource, filters))).rejects.toThrow(/filter.*no value/);
+	});
+
+	it('still lists with a filter that is switched off', async () => {
+		const { request } = await run(listOf('transaction', { shopOnly: false }));
+		expect(request).toHaveBeenCalled();
+	});
+});
+
+describe('transfer', () => {
+	it('says that the source licensee is deleted', () => {
+		const text = JSON.stringify(new NetLicensing().description.properties);
+		expect(text).toContain('NetLicensing then deletes that');
 	});
 });

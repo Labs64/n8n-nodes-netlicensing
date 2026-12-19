@@ -18,7 +18,10 @@ const item = (type: string, values: Record<string, string>) => ({
 	property: Object.entries(values).map(([name, value]) => ({ name, value })),
 });
 
-const server = (body: unknown = {}, status = 200) => vi.fn<Send>(async () => ({ status, body }));
+/** An answer of the API with nothing in it. */
+const EMPTY = { infos: { info: [] } };
+
+const server = (body: unknown = EMPTY, status = 200) => vi.fn<Send>(async () => ({ status, body }));
 
 describe('request format', () => {
 	it.each([
@@ -455,6 +458,13 @@ describe('messages use the words of the form', () => {
 });
 
 describe('advice on a refused request', () => {
+	it('names the Base URL for a 404 without a message from NetLicensing', async () => {
+		const send: Send = async () => ({ status: 404, body: '<html>Not Found</html>' });
+		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
+			'NetLicensing request failed (HTTP 404). Check the Base URL of the credential',
+		);
+	});
+
 	it('is not added to a 400 about something else', async () => {
 		const send: Send = async () => ({
 			status: 400,
@@ -463,5 +473,78 @@ describe('advice on a refused request', () => {
 		await expect(executeOperation(send, 'product', 'get', { number: 'P' })).rejects.toThrow(
 			/^Number already exists$/,
 		);
+	});
+});
+
+const envelope = (type: string, property: Record<string, string>, list: unknown[] = []) => ({
+	infos: { info: [] },
+	items: {
+		item: [{ type, property: Object.entries(property).map(([name, value]) => ({ name, value })), list }],
+	},
+});
+
+describe('a payment method', () => {
+	const sent = {
+		number: 'STRIPE',
+		active: 'true',
+		'stripe.accessToken': 'sk_secret',
+		'stripe.refreshToken': 'rt_secret',
+		'stripe.publishableKey': 'pk_public',
+		'stripe.userId': 'acct_1',
+		'paypal.subject': 'shop@example.com',
+		'some.other': 'x',
+	};
+
+	it.each(['get', 'update'])('gives no provider secrets to %s', async (operation) => {
+		const send: Send = async () => ({ status: 200, body: envelope('PaymentMethod', sent) });
+		const entity = await executeOperation(send, 'paymentMethod', operation, {
+			number: 'STRIPE',
+			properties: { active: true },
+		});
+		expect(entity).toEqual({
+			number: 'STRIPE',
+			active: true,
+			'stripe.publishableKey': 'pk_public',
+			'stripe.userId': 'acct_1',
+			'paypal.subject': 'shop@example.com',
+		});
+	});
+});
+
+describe('a successful answer', () => {
+	it.each([
+		['a web page', '<html>Sign in</html>'],
+		['other JSON', { ok: true }],
+		['nothing', ''],
+	])('that is %s is not a success', async (_what, body) => {
+		const send: Send = async () => ({ status: 200, body });
+		await expect(executeOperation(send, 'product', 'delete', { number: 'P' })).rejects.toThrow(
+			'not from NetLicensing',
+		);
+	});
+
+	it('may be the empty 204 of a delete', async () => {
+		const send: Send = async () => ({ status: 204, body: '' });
+		await expect(executeOperation(send, 'product', 'delete', { number: 'P' })).resolves.toEqual({ deleted: true });
+	});
+});
+
+describe('money', () => {
+	it.each(['subTotal', 'vatAmount', 'totalExcludingVat', 'discountAmount', 'minCartTotal', 'totalPrice', 'amountFix', 'amountPercent'])(
+		'returns %s as a number',
+		(name) => {
+			expect(toEntity({ property: [{ name, value: '10.50' }] })).toEqual({ [name]: 10.5 });
+		},
+	);
+});
+
+describe('a list named like a property', () => {
+	it('keeps both, the list as <name>List', () => {
+		expect(
+			toEntity({
+				property: [{ name: 'valid', value: 'true' }],
+				list: [{ name: 'valid', property: [{ name: 'valid', value: 'false' }] }],
+			}),
+		).toEqual({ valid: true, validList: [{ valid: false }] });
 	});
 });

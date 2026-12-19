@@ -10,7 +10,7 @@
         -200
       ],
       "parameters": {
-        "content": "## What it does\nNetLicensing calls n8n when a licensee or license is created, also from its web console or shop. Each event is written to the `nlic_events` table.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\nNetLicensing must reach n8n over **public HTTPS**. n8n Cloud has it. On your computer, start the tunnel:\n`docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up`\n\n## Try it\n**Publish** this workflow, then order with **NetLicensing 02**. Look at *Executions* or at `nlic_events`.\n\nUnpublish it when you are done: that removes the webhook from NetLicensing.",
+        "content": "## What it does\nNetLicensing calls n8n when a licensee or license is created, also from its web console or shop. In tests, the call for a new licensee did not always arrive. Each event is written to the `nlic_events` table.\n\n## Set up\nRun **NetLicensing 01** first. Each **NetLicensing** node needs a **NetLicensing API** credential (an API key of a test account). The local Docker start selects it for you; after a manual import, open each node once.\n\nNetLicensing must reach n8n over **public HTTPS**. n8n Cloud has it. On your computer, start the tunnel:\n`docker compose -f docker-compose.yaml -f docker-compose.tunnel.yaml up`\n\n## Try it\n**Publish** this workflow, then order with **NetLicensing 02**. Look at *Executions* or at `nlic_events`.\n\nUnpublish it when you are done: that removes the webhook from NetLicensing.",
         "width": 540,
         "height": 640,
         "color": 4

@@ -140,16 +140,24 @@ type Entity = Record<string, unknown>;
 
 // The API sends every value as a string. These are converted; the rest stay as sent.
 const NUMERIC = new Set([
+	'amountFix',
+	'amountPercent',
 	'discount',
+	'discountAmount',
 	'grandTotal',
 	'maxCheckoutValidity',
 	'maxSessions',
+	'minCartTotal',
 	'price',
 	'quantity',
 	'quota',
 	'redThreshold',
+	'subTotal',
 	'timeVolume',
+	'totalExcludingVat',
+	'totalPrice',
 	'usedQuantity',
+	'vatAmount',
 	'vatPercent',
 	'yellowThreshold',
 ]);
@@ -158,6 +166,16 @@ const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed
 // Identifiers and free text stay as sent, even when they read like a boolean.
 const TEXT =
 	/^(number|name|aliases|description|version|licensingInfo|promoCode|parentfeature|parentFeature)$|(Number|Name)$/;
+
+// A payment method comes with the secrets of the payment provider, such as
+// stripe.accessToken, so only these are returned.
+const PUBLIC_PAYMENT = new Set([
+	'active',
+	'number',
+	'paypal.subject',
+	'stripe.publishableKey',
+	'stripe.userId',
+]);
 
 function convert(name: string, value: string | null): unknown {
 	if ((value === 'true' || value === 'false') && !TEXT.test(name)) return value === 'true';
@@ -168,10 +186,13 @@ function convert(name: string, value: string | null): unknown {
 export function toEntity(item: Item): Entity {
 	const out: Entity = {};
 	for (const { name, value } of item.property ?? []) {
+		if (item.type === 'PaymentMethod' && !PUBLIC_PAYMENT.has(name)) continue;
 		out[RENAMED[name] ?? name] = convert(name, value);
 	}
 	for (const list of item.list ?? []) {
-		const key = list.name ?? 'list';
+		const name = list.name ?? 'list';
+		// A property of the same name, such as a feature numbered "valid", keeps it.
+		const key = name in out && !Array.isArray(out[name]) ? `${name}List` : name;
 		((out[key] ??= []) as Entity[]).push(toEntity(list));
 	}
 	for (const key of ['events', 'licenseTemplateNumbers']) {
@@ -223,19 +244,29 @@ async function call(send: Send, request: ApiRequest): Promise<Body> {
 	if (status >= 400 || failed) {
 		const message = (failed ?? infos[0])?.value ?? `NetLicensing request failed (HTTP ${status})`;
 		// A 403 without a message comes from the firewall in front of the API, not from a key role.
-		const hint =
-			status === 403 && infos.length === 0
-				? BLOCKED
-				: errorHint(status, retryAfter) ||
-					(status === 404 || (status === 400 && NOT_FOUND.test(message)) ? CHECK_NUMBER : '');
+		// A 404 without one comes from another server, or from a wrong path on the right one.
+		let hint = errorHint(status, retryAfter);
+		if (status === 403 && infos.length === 0) hint = BLOCKED;
+		else if (status === 404 && infos.length === 0) hint = CHECK_BASE_URL;
+		else if (status === 404 || (status === 400 && NOT_FOUND.test(message))) hint ||= CHECK_NUMBER;
 		throw new NetLicensingError(hint ? `${message}. ${hint}` : message, status, infos);
 	}
-	return parsed ?? {};
+	// Delete and transfer answer 204 without content. Anything else that is not a
+	// response of the API, such as a sign-in page of a proxy, did nothing.
+	const answered = typeof parsed === 'object' && !!(parsed?.infos || parsed?.items);
+	if (status !== 204 && !answered) {
+		throw new NetLicensingError(
+			`The answer (HTTP ${status}) is not from NetLicensing. ${CHECK_BASE_URL}`,
+			status,
+		);
+	}
+	return parsed || {};
 }
 
 const BLOCKED =
 	'The request was blocked before it reached the API, for example because a webhook address points to localhost or a private network';
 
+const CHECK_BASE_URL = 'Check the Base URL of the credential';
 const CHECK_NUMBER = 'Check that the number entered exists';
 const NOT_FOUND = /not found|does not exist/i;
 
@@ -344,15 +375,29 @@ const PAGE_SIZE = 100;
 /** Deleting these also takes a forceCascade flag; tokens, bundles and notifications do not. */
 export const CASCADING = ['product', 'productModule', 'licenseTemplate', 'licensee', 'license'];
 
+const SORTING = ['sortorder', 'sortdirection'];
+
+const isBlank = (value: unknown) => value === undefined || value === null || value === '';
+
+// A filter left out would list more than was asked for, such as the licenses of
+// every customer when an expression for the licensee returns nothing.
+const noValue = (name: string) =>
+	new NetLicensingError(
+		`The filter "${name}" has no value. Remove it, or check that its expression returns one`,
+		0,
+	);
+
 /** Merges the values of the Filters collection; a chosen parent wins over a custom filter. */
 export function buildFilter(fields: Record<string, unknown>): Record<string, string> {
 	const { customFilters, ...chosen } = fields;
 	const custom = (customFilters as { filter?: NameValue[] } | undefined)?.filter ?? [];
 	const out: Record<string, string> = {};
 	for (const { name, value } of custom) {
-		if (name) out[name] = value;
+		if (isBlank(name) || isBlank(value)) throw noValue(name || 'Custom Filters');
+		out[name] = value;
 	}
 	for (const [name, value] of Object.entries(chosen)) {
+		if (isBlank(value) && !SORTING.includes(name)) throw noValue(name);
 		if (value) out[name] = String(value);
 	}
 	return out;
