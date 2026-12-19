@@ -144,7 +144,8 @@ function describeOperation(resource: string, operation: string): string {
 		'licensee:activate': 'Unblock a customer',
 		'licensee:deactivate': 'Block a customer: no validation and no new licenses',
 		'licensee:validate': 'Check what a customer is allowed to use',
-		'licensee:transfer': 'Move the licenses of another licensee to this one',
+		'licensee:transfer':
+			'Move the licenses of another licensee to this one. NetLicensing then deletes that other licensee',
 		'bundle:obtain': 'Create the licenses of a bundle for a licensee',
 		'token:create': 'Create a shop link, an API key or another token',
 		'product:resolveDiscount': 'Find the discount a promo code gives',
@@ -549,7 +550,7 @@ export class NetLicensing implements INodeType {
 						default: '',
 						required: true,
 						description:
-							'Licensee whose licenses move to the one above. It must be marked for transfer and belong to the same product.',
+							'Licensee whose licenses move to the one above. It must be marked for transfer and belong to the same product. NetLicensing then deletes that licensee.',
 						displayOptions: {
 							show: { resource: ['licensee'], operation: ['transfer'] },
 						},

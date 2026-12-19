@@ -11,17 +11,17 @@ on:
     - cron: '17 4 * * 1' # the demo also catches changes on the service
   workflow_call:
 
-# Cancel in-progress CI runs if new commits are pushed to the same PR/branch
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Cancel an earlier build of the same branch. Only here: cancelling the whole
+    # run would stop a demo before it cleans up.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.node-version }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -91,8 +91,10 @@ jobs:
     # not for pull requests from forks: they would write to the shared account with unreviewed code
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    # the demo account is shared: one demo run at a time
-    concurrency: netlicensing-n8n-demo
+    # the demo account is shared: one demo run at a time, and none is cancelled
+    concurrency:
+      group: netlicensing-n8n-demo
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

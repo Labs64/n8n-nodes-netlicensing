@@ -49,8 +49,9 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
     until node -e 'fetch("http://127.0.0.1:5678/healthz/readiness").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; do
       sleep 2
     done
-    # Creates a credential once. A value set in .env replaces it on every start.
-    # Arguments: id, name, type, value from .env, data as a JavaScript expression.
+    # Creates a credential once. A value set in .env, or a generated one,
+    # replaces it.
+    # Arguments: id, name, type, new value, data as a JavaScript expression.
     credential() {
       [ -e "$done_dir/$1" ] && [ -z "$4" ] && return 0
       file=$(mktemp)
@@ -59,13 +60,24 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
       ' "$1" "$2" "$3" "$5" > "$file"
       if n8n import:credentials --input="$file"; then
         touch "$done_dir/$1"
+        # So that the tunnel can tell a generated password from one of your own.
+        if [ "$1" = nlicDemoForm ]; then
+          if [ -n "${generated:-}" ]; then
+            touch "$done_dir/generated-form-password"
+          else
+            rm -f "$done_dir/generated-form-password"
+          fi
+        fi
       else
         echo "Could not create the credential $2." >&2
       fi
       rm -f "$file"
     }
 
-    if [ -z "${DEMO_FORM_PASSWORD:-}" ] && [ ! -e "$done_dir/nlicDemoForm" ]; then
+    # Without a password of your own: generate one the first time, and with a
+    # tunnel also in place of one you set earlier, which may be short.
+    if [ -z "${DEMO_FORM_PASSWORD:-}" ] && { [ ! -e "$done_dir/nlicDemoForm" ] ||
+        { [ -n "${TUNNEL_INFO_URL:-}" ] && [ ! -e "$done_dir/generated-form-password" ]; }; }; then
       generated=$(node -e 'console.log(require("crypto").randomBytes(9).toString("base64url"))')
       echo "Password of the example forms: user demo, password $generated"
     fi
@@ -76,7 +88,7 @@ if [ "${IMPORT_EXAMPLES:-false}" = true ]; then
     [ -z "${OPENROUTER_API_KEY:-}" ] || credential nlicDemoOpenRouter "NetLicensing demo OpenRouter key" openRouterApi \
       "${OPENROUTER_API_KEY:-}" '{ apiKey: process.env.OPENROUTER_API_KEY }'
     credential nlicDemoForm "NetLicensing demo form password" httpBasicAuth \
-      "${DEMO_FORM_PASSWORD:-}" '{ user: "demo", password: process.env.FORM_PASSWORD }'
+      "${FORM_PASSWORD}" '{ user: "demo", password: process.env.FORM_PASSWORD }'
       echo "The example credentials are ready."
   }
   create_credentials &

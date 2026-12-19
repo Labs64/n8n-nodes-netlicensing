@@ -92,6 +92,17 @@ describe('Base URL with surrounding spaces', () => {
 		]);
 	});
 
+	it('fails the credential test for an http address that no node would use', () => {
+		const { baseURL } = new NetLicensingApi().test.request;
+		expect(baseURL).toContain(
+			'$credentials.allowHttp || !/^http:/i.test($credentials.baseUrl.trim()) ?',
+		);
+		// Otherwise the address is a sentence, which no request can be sent to.
+		const refused = / : "([^"]+)" }}$/.exec(baseURL!)?.[1];
+		expect(refused).toContain('Allow Unencrypted HTTP');
+		expect(() => new URL(`${refused}/product`)).toThrow();
+	});
+
 	it('is trimmed in both branches of the credential test', () => {
 		const { baseURL } = new NetLicensingApi().test.request;
 		expect(baseURL!.match(/\$credentials\.baseUrl\.trim\(\)/g)).toHaveLength(2);

@@ -28,7 +28,7 @@ export class NetLicensingApi implements ICredentialType {
 			type: 'boolean',
 			default: false,
 			description:
-				'Whether to send the API key over http, for example to a NetLicensing Agent in a trusted network',
+				'Whether to send the API key over http, for example to a NetLicensing Agent in a trusted network. Without it, the connection test and every node fail for an http Base URL.',
 		},
 		{
 			displayName: 'API Key',
@@ -51,9 +51,10 @@ export class NetLicensingApi implements ICredentialType {
 
 	test: ICredentialTestRequest = {
 		request: {
-			// Never test over plain http unless the user allowed it.
+			// The test never sends the key over plain http unless the user allowed it.
+			// It fails for such an address, as every node does: the text is no URL.
 			baseURL:
-				'={{ $credentials.allowHttp ? $credentials.baseUrl.trim() : $credentials.baseUrl.trim().replace(/^http:/i, "https:") }}',
+				'={{ $credentials.allowHttp || !/^http:/i.test($credentials.baseUrl.trim()) ? $credentials.baseUrl.trim() : "http is not allowed: use https, or turn on Allow Unencrypted HTTP" }}',
 			// Every key role may list products, so validation-only keys pass too.
 			url: '/product',
 			qs: { filter: 'page=0;items=1' },

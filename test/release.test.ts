@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import ci from '../.github/workflows/n8n-netlicensing-ci.yml?raw';
 import workflow from '../.github/workflows/n8n-netlicensing-release.yml?raw';
 
 describe('release workflow', () => {
@@ -14,5 +15,16 @@ describe('release workflow', () => {
 
 	it('publishes a prerelease under the next tag', () => {
 		expect(workflow).toContain('--tag next');
+	});
+});
+
+describe('CI workflow', () => {
+	it('never cancels a demo run, which has to clean up what it created', () => {
+		// A cancelled run stops every job of it, so only the build job may cancel.
+		expect(ci).not.toMatch(/^concurrency:/m);
+		const demo = ci.slice(ci.indexOf('\n  demo:'));
+		expect(demo).toContain('group: netlicensing-n8n-demo');
+		expect(demo).toContain('cancel-in-progress: false');
+		expect(ci.slice(0, ci.indexOf('\n  demo:'))).toContain('cancel-in-progress: true');
 	});
 });

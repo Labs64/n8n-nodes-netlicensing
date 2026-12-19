@@ -100,7 +100,7 @@ NetLicensing does not guarantee delivery and may deliver a notification twice. M
 | block a customer | Licensee > Deactivate | licensee number |
 | revoke one license or feature | License > Deactivate | license number |
 | give access back | Licensee or License > Activate | the same number |
-| move licenses to another customer | Licensee > Transfer Licenses | set **Marked for Transfer** on the source first |
+| move licenses to another customer | Licensee > Transfer Licenses | set **Marked for Transfer** on the source first; NetLicensing then deletes the source |
 | sell several licenses at once | Bundle > Obtain | bundle number and licensee number |
 | check a promo code | Product > Resolve Promo Code | product and promo code |
 
@@ -127,10 +127,11 @@ A customer with a Floating license needs its Session ID and Action in every vali
 - Fields that are always required are shown directly. Add the others under **Additional Fields** or **Update Fields**, including those that only some licensing models require; their descriptions say "(required)".
 - When you create a product module or license template, the fields that the chosen **Licensing Model** or **License Type** requires are shown directly. Nodes added with 0.3.3 or earlier keep them under **Additional Fields**. **Resolve Promo Code** with **Simplify** returns the discount fields on new nodes; on version 2 nodes it returns the license template fields.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
-- **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs.
-- To pick a product, module, licensee or template, search the list or switch to **By ID** and enter the number. On new nodes, the item an operation acts on (a product, module, template, licensee or license) takes a number, or can be searched under **From List**. A licensing model is picked from the list or **By Name**.
+- **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs. A filter you add needs a value: if its expression returns nothing, the node stops instead of listing everything.
+- To pick a product, module, licensee or template, search the list or switch to **By Number** and enter it. On new nodes, the item an operation acts on (a product, module, template, licensee or license) takes a number, or can be searched under **From List**. A licensing model is picked from the list or **By Name**.
 - **Return All** keeps every result in memory and stops above 10,000. For longer lists, use **Limit** or filter by parent.
 - Workflows saved on node version 1 keep their dropdowns, which list the first 1,000 entries (use an expression for others), have sorting inside **Filters**, and have no 10,000 limit.
+- A payment method returns its number, whether it is active and its public properties (`paypal.subject`, `stripe.publishableKey`, `stripe.userId`). The others, among them the keys that give access to your payment provider, are left out.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - Dates are ISO 8601, such as `2026-10-30` or `2026-10-30T12:00:00Z`. A price above 0 needs a currency.
 - To remove all volume discounts of a product, add **Volume Discounts** to **Update Fields** and leave it empty.
@@ -143,12 +144,12 @@ Give each workflow the least powerful [API key role](https://netlicensing.io/wik
 | Role | For |
 |---|---|
 | `ROLE_APIKEY_LICENSEE` | validation, license transfer and shop links |
-| `ROLE_APIKEY_ANALYTICS` | also reading all entities |
+| `ROLE_APIKEY_ANALYTICS` | also reading all entities but tokens, notifications and payment methods |
 | `ROLE_APIKEY_OPERATION` | also changing licensees and licenses |
 | `ROLE_APIKEY_MAINTENANCE` | also changing products, modules and templates |
 | `ROLE_APIKEY_ADMIN` | everything; only when a workflow really needs it |
 
-The lists need a role that may list those entities. With a smaller role, use **By ID** and enter the number.
+The lists need a role that may list those entities. With a smaller role, use **By Number** and enter it.
 
 ## Errors
 
@@ -250,7 +251,7 @@ A daily run that prepares one reminder per expiry date. [Workflow file](examples
 
 ### 06 · React to NetLicensing events
 
-NetLicensing calls n8n when a licensee or license is created. Needs a public HTTPS address. [Workflow file](examples/06_react_to_events.json)
+NetLicensing calls n8n when a licensee or license is created; in tests, the call for a new licensee did not always arrive. Needs a public HTTPS address. [Workflow file](examples/06_react_to_events.json)
 
 ![06 · React to NetLicensing events](https://raw.githubusercontent.com/Labs64/n8n-nodes-netlicensing/master/docs/images/06_react_to_events.png)
 
