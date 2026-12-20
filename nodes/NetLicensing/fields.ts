@@ -133,6 +133,7 @@ const events: INodeProperties = {
 		['Warning Level Changed', 'WARNING_LEVEL_CHANGED'],
 	),
 	default: ['LICENSE_CREATED'],
+	description: 'NetLicensing may not send Licensee Created for licensees created through its API',
 };
 const protocol = select('Protocol', 'protocol', options(['Webhook', 'WEBHOOK']));
 

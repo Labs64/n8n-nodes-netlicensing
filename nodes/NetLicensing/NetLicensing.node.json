@@ -1,6 +1,6 @@
 {
   "node": "@labs64/n8n-nodes-netlicensing.netLicensing",
-  "nodeVersion": "2.1",
+  "nodeVersion": "2.2",
   "codexVersion": "1.0",
   "categories": [
     "Development",

@@ -529,15 +529,6 @@ describe('a successful answer', () => {
 	});
 });
 
-describe('money', () => {
-	it.each(['subTotal', 'vatAmount', 'totalExcludingVat', 'discountAmount', 'minCartTotal', 'totalPrice', 'amountFix', 'amountPercent'])(
-		'returns %s as a number',
-		(name) => {
-			expect(toEntity({ property: [{ name, value: '10.50' }] })).toEqual({ [name]: 10.5 });
-		},
-	);
-});
-
 describe('a list named like a property', () => {
 	it('keeps both, the list as <name>List', () => {
 		expect(

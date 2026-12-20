@@ -98,7 +98,7 @@ export class NetLicensingTrigger implements INodeType {
 				],
 				default: ['LICENSE_CREATED'],
 				description:
-					'Events to react to. NetLicensing needs a public HTTPS address to reach this workflow.',
+					'Events to react to. NetLicensing may not send Licensee Created for licensees created through its API. It needs a public HTTPS address to reach this workflow.',
 			},
 		],
 	};

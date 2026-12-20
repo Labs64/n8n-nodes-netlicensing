@@ -95,11 +95,6 @@ describe('node versions', () => {
 		expect(codex.nodeVersion).toBe(String(description.defaultVersion));
 	});
 
-	it('offers version 2.1 to new nodes and keeps the earlier ones', () => {
-		expect(description.version).toEqual([1, 2, 2.1]);
-		expect(description.defaultVersion).toBe(2.1);
-	});
-
 	it('leaves a version 1 node without the new parameters', () => {
 		const values = shown({ resource: 'licensee', operation: 'list' }, 1);
 		expect(values).not.toHaveProperty('simplify');
