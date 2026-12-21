@@ -10,7 +10,7 @@ import {
 	type IWebhookFunctions,
 	type IWebhookResponseData,
 } from 'n8n-workflow';
-import { executeOperation, NetLicensingError, type Send } from '../NetLicensing/api';
+import { executeOperation, isMissing, NetLicensingError, type Send } from '../NetLicensing/api';
 import { createSend } from '../NetLicensing/transport';
 
 function secretMatches(received: unknown, expected: unknown): boolean {
@@ -34,8 +34,8 @@ async function ifExists<T>(node: INode, request: Promise<T>): Promise<T | undefi
 	try {
 		return await request;
 	} catch (error) {
-		// The API reports a missing entity as 400 (or 404).
-		if (error instanceof NetLicensingError && [400, 404].includes(error.status)) return undefined;
+		// A 400 for another reason, such as a bad request, is not a notification that is gone.
+		if (error instanceof NetLicensingError && isMissing(error)) return undefined;
 		throw new NodeOperationError(node, error as Error);
 	}
 }
@@ -177,7 +177,8 @@ export class NetLicensingTrigger implements INodeType {
 		const wanted = this.getNodeParameter('events', []) as string[];
 		const eventValue = eventName(body);
 		if (eventValue && wanted.length > 0 && !wanted.includes(eventValue)) {
-			return { workflowData: [[]] };
+			// Without workflowData n8n answers the sender and starts no execution.
+			return {};
 		}
 		return {
 			workflowData: [

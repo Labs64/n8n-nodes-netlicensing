@@ -167,6 +167,9 @@ const MONEY = new Set([
 	'vatAmount',
 ]);
 
+/** A plain decimal number: not blank, hexadecimal or in exponent form, which Number() would accept. */
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
 export function moneyAsNumbers(value: unknown, name = ''): unknown {
 	if (Array.isArray(value)) return value.map((entry) => moneyAsNumbers(entry, name));
 	if (value !== null && typeof value === 'object') {
@@ -175,7 +178,7 @@ export function moneyAsNumbers(value: unknown, name = ''): unknown {
 		);
 	}
 	if (typeof value !== 'string' || !value || !MONEY.has(name)) return value;
-	return Number.isFinite(Number(value)) ? Number(value) : value;
+	return PLAIN_NUMBER.test(value) ? Number(value) : value;
 }
 
 const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed: 'dateClosed' };
@@ -196,7 +199,7 @@ const PUBLIC_PAYMENT = new Set([
 
 function convert(name: string, value: string | null): unknown {
 	if ((value === 'true' || value === 'false') && !TEXT.test(name)) return value === 'true';
-	if (value && NUMERIC.has(name) && Number.isFinite(Number(value))) return Number(value);
+	if (value && NUMERIC.has(name) && PLAIN_NUMBER.test(value)) return Number(value);
 	return value;
 }
 
@@ -289,6 +292,10 @@ const CHECK_BASE_URL = 'Check the Base URL of the credential';
 const CHECK_NUMBER = 'Check that the number entered exists';
 const NOT_FOUND = /not found|does not exist/i;
 
+/** The API reports an entity that does not exist as 404, or as 400 saying so. */
+export const isMissing = (error: NetLicensingError) =>
+	error.status === 404 || (error.status === 400 && NOT_FOUND.test(error.message));
+
 /** What to do about the statuses whose message alone does not say it. */
 function errorHint(status: number, retryAfter?: string): string {
 	if (status === 401) return 'Check the API key in the credential';
@@ -334,6 +341,7 @@ const PARAM_LABELS: Record<string, string> = {
 	productNumber: 'Product',
 	productModuleNumber: 'Product Module',
 	licenseeNumber: 'Licensee Number',
+	licenseTemplateNumber: 'License Template',
 	sourceLicenseeNumber: 'Source Licensee Number',
 	promoCode: 'Promo Code',
 	reportName: 'Report',
@@ -554,9 +562,14 @@ export async function executeOperation(
 		case 'create': {
 			const body = properties();
 			const parentName = PARENT_PARAM[resource];
-			if (resource === 'licensee') requireParam(params.parentNumber, PARAM_LABELS[parentName]);
-			if (parentName && params.parentNumber) body[parentName] = params.parentNumber;
-			if (params.licenseTemplateNumber) body.licenseTemplateNumber = params.licenseTemplateNumber;
+			// The OpenAPI description requires the parent of each of these, and a template for a license.
+			if (parentName) body[parentName] = requireParam(params.parentNumber, PARAM_LABELS[parentName]);
+			if (resource === 'license') {
+				body.licenseTemplateNumber = requireParam(
+					params.licenseTemplateNumber,
+					PARAM_LABELS.licenseTemplateNumber,
+				);
+			}
 			return await one({ method: 'POST', path, params: body });
 		}
 		case 'update':

@@ -5,6 +5,7 @@ import {
 	executeOperation,
 	groupModuleParameters,
 	listItems,
+	moneyAsNumbers,
 	redactSecret,
 	OPERATIONS,
 	type ApiRequest,
@@ -23,6 +24,21 @@ const EMPTY = { infos: { info: [] } };
 
 const server = (body: unknown = EMPTY, status = 200) => vi.fn<Send>(async () => ({ status, body }));
 
+describe('numbers in answers', () => {
+	const entity = (values: Record<string, string>) =>
+		toEntity({ type: 'License', property: Object.entries(values).map(([name, value]) => ({ name, value })) });
+
+	it('turns plain numbers of the numeric fields into numbers', () => {
+		expect(entity({ price: '12.50', quota: '-3', quantity: '0' })).toEqual({ price: 12.5, quota: -3, quantity: 0 });
+		expect(moneyAsNumbers({ totalPrice: '9.90' })).toEqual({ totalPrice: 9.9 });
+	});
+
+	it.each([' ', '0x10', '1e3', '1,5', 'Infinity'])('leaves %j as text', (value) => {
+		expect(entity({ price: value })).toEqual({ price: value });
+		expect(moneyAsNumbers({ totalPrice: value })).toEqual({ totalPrice: value });
+	});
+});
+
 describe('request format', () => {
 	it.each([
 		['licensee', 'productNumber'],
@@ -31,8 +47,23 @@ describe('request format', () => {
 		['license', 'licenseeNumber'],
 	])('sends the parent of %s as %s', async (resource, param) => {
 		const send = server();
-		await executeOperation(send, resource, 'create', { parentNumber: 'P1' });
-		expect(send.mock.calls[0][0].params).toEqual({ [param]: 'P1' });
+		const template = resource === 'license' ? { licenseTemplateNumber: 'T1' } : {};
+		await executeOperation(send, resource, 'create', { parentNumber: 'P1', ...template });
+		expect(send.mock.calls[0][0].params).toEqual({ [param]: 'P1', ...template });
+	});
+
+	it.each([
+		['licensee', {}, 'Product is empty'],
+		['productModule', { parentNumber: '' }, 'Product is empty'],
+		['licenseTemplate', {}, 'Product Module is empty'],
+		['license', { licenseTemplateNumber: 'T1' }, 'Licensee Number is empty'],
+		['license', { parentNumber: 'C1' }, 'License Template is empty'],
+	])('names what %s needs when it is empty', async (resource, params, message) => {
+		const send = server();
+		await expect(executeOperation(send, resource, 'create', params)).rejects.toThrow(
+			`${message}. Enter a value, and check that any expression returns one`,
+		);
+		expect(send).not.toHaveBeenCalled();
 	});
 
 	it.each([

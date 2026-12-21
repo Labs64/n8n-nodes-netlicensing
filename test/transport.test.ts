@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { redactSecret, toParams } from '../nodes/NetLicensing/api';
 import { NetLicensingApi } from '../credentials/NetLicensingApi.credentials';
-import { createSend } from '../nodes/NetLicensing/transport';
+import { createSend, retryAfterSeconds } from '../nodes/NetLicensing/transport';
 
 async function setup(statuses: number[], credentials: object = {}) {
 	const request = vi.fn(async () => ({
@@ -34,6 +34,41 @@ describe('retries', () => {
 		const { send, request } = await setup([429, 429, 429, 429]);
 		expect((await send({ method: 'GET', path: 'product', params: {} })).status).toBe(429);
 		expect(request).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe('Retry-After', () => {
+	const now = Date.parse('2026-10-21T07:00:00Z');
+	it.each([
+		['7', 7],
+		[' 30 ', 30],
+		['0', 0],
+		[new Date(now + 5000).toUTCString(), 5],
+		[new Date(now - 60_000).toUTCString(), 0],
+		['soon', undefined],
+		['', undefined],
+		['1.5', undefined],
+		['12 Oct', undefined],
+		[undefined, undefined],
+	])('reads %j as %j seconds', (header, seconds) => {
+		expect(retryAfterSeconds(header, now)).toBe(seconds);
+	});
+
+	it('rounds the wait up to a whole second', () => {
+		expect(retryAfterSeconds(new Date(now + 5000).toUTCString(), now + 500)).toBe(5);
+	});
+
+	it('reports the seconds until a date that is far away, and does not wait for it', async () => {
+		const date = new Date(Date.now() + 3_600_000).toUTCString();
+		const request = vi.fn(async () => ({ statusCode: 429, headers: { 'retry-after': date } }));
+		const send = await createSend({
+			getNode: () => ({ name: 'NetLicensing' }),
+			getCredentials: async () => ({ baseUrl: 'https://api.example' }),
+			helpers: { httpRequestWithAuthentication: request },
+		} as never);
+		const answer = await send({ method: 'GET', path: 'product', params: {} });
+		expect(request).toHaveBeenCalledTimes(1);
+		expect(Number(answer.retryAfter)).toBeGreaterThan(3590);
 	});
 });
 

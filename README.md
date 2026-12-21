@@ -167,7 +167,7 @@ The node shows NetLicensing's own message. Turn on **On Error > Continue** to ha
 | 402 | your plan does not include the operation |
 | 429 | too many requests in a short time. Wait as long as the message says; it says nothing about the license |
 
-Requests time out after 30 seconds. A 429 is retried only if `Retry-After` is 30 seconds or less. NetLicensing sends 300 seconds, so the node fails and says how long to wait. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice. **Send Order Confirmation** counts as a write.
+Requests time out after 30 seconds. A 429 is retried only if `Retry-After`, in seconds or as a date, is 30 seconds or less. NetLicensing sends 300 seconds, so the node fails and says how long to wait. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice. **Send Order Confirmation** counts as a write.
 
 To make **License > Create** safe to repeat, set **Number** to an ID of your source, such as the payment ID: a second attempt fails instead of creating another license.
 

@@ -28,6 +28,18 @@ interface FullResponse {
 }
 
 /**
+ * Retry-After is a number of seconds or an HTTP date. Returns the seconds either way,
+ * or nothing for a value that is neither.
+ */
+export function retryAfterSeconds(header: unknown, now = Date.now()): number | undefined {
+	const text = typeof header === 'string' ? header.trim() : '';
+	if (/^\d+$/.test(text)) return Number(text);
+	// An HTTP date starts with the day of the week, such as "Wed, 21 Oct 2026 07:28:00 GMT".
+	const date = /^[A-Za-z]{3},/.test(text) ? Date.parse(text) : NaN;
+	return Number.isNaN(date) ? undefined : Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+/**
  * Sends API requests through n8n, which adds the credential.
  *
  * HTTP 429 is rejected before it is processed, so every request is repeated.
@@ -77,9 +89,10 @@ export async function createSend(
 				continue;
 			}
 			const { statusCode: status, body } = response;
-			const retryAfter = response.headers?.['retry-after'];
+			const seconds = retryAfterSeconds(response.headers?.['retry-after']);
+			const retryAfter = seconds === undefined ? undefined : String(seconds);
 			const retry = status === 429 || (repeatable && UNAVAILABLE.includes(status));
-			const wait = retryAfter === undefined ? attempt : Number(retryAfter);
+			const wait = seconds ?? attempt;
 			// A longer wait is left to the workflow's own retry settings.
 			if (!retry || last || !(wait <= MAX_WAIT_SECONDS)) return { status, body, retryAfter };
 			await sleep(wait * 1000);
