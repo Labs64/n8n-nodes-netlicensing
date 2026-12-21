@@ -66,9 +66,9 @@ Which other fields a module returns depends on its [licensing model](https://net
 
 On newly added nodes, **Return All** reads at most 10,000 results; use **Filters** or a **Limit** for longer lists. **Simplify** is on by default and returns up to ten fields, without your Custom Properties; turn it off to get everything. When an AI agent uses the node, **Output** offers Simplified, Raw or Selected Fields instead. Saved nodes keep their node version when you upgrade, and nodes on version 1 behave as before.
 
-Each operation's description in n8n names the lowest API key role it needs, where the [REST API reference](https://netlicensing.io/wiki/restful-api) states one. **Send Order Confirmation** sends a real e-mail.
+Each operation's description in n8n names the lowest API key role it needs. **Send Order Confirmation** sends a real e-mail.
 
-**NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. NetLicensing only calls HTTPS addresses with a public certificate, and refuses to register `localhost` or private network addresses. If n8n runs locally or behind a proxy, set its `WEBHOOK_URL` to the public address.
+**NetLicensing Trigger** starts a workflow when something happens in NetLicensing: a license or licensee is created, a warning level changes, or a payment is processed. Activating the workflow registers the webhook for you, and deactivating it removes the webhook. NetLicensing may not send *Licensee Created* for licensees created through its API. NetLicensing only calls HTTPS addresses with a public certificate, and refuses to register `localhost` or private network addresses. If n8n runs locally or behind a proxy, set its `WEBHOOK_URL` to the public address.
 
 The node passes the [notification payload](https://netlicensing.io/wiki/notifications) through in `body`:
 
@@ -120,18 +120,21 @@ A parameter with a value but without a module number is an error.
 
 A customer with a Floating license needs its Session ID and Action in every validation, also to check or record another module.
 
-**Options > Dry Run** validates without saving anything. To save API calls, reuse a result until its `ttl`.
+**Options > Dry Run** checks without starting trials or using sessions or quota. NetLicensing still creates an unknown licensee if **Product** allows it: leave that empty to save nothing. To save API calls, reuse a result until its `ttl`.
 
 ## Working with fields
 
 - Fields that are always required are shown directly. Add the others under **Additional Fields** or **Update Fields**, including those that only some licensing models require; their descriptions say "(required)".
 - When you create a product module or license template, the fields that the chosen **Licensing Model** or **License Type** requires are shown directly. Nodes added with 0.3.3 or earlier keep them under **Additional Fields**. **Resolve Promo Code** with **Simplify** returns the discount fields on new nodes; on version 2 nodes it returns the license template fields.
 - Use **Custom Properties** for your own properties and for settings of a licensing model that have no field.
-- **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs. A filter you add needs a value: if its expression returns nothing, the node stops instead of listing everything.
+- **Get Many** offers **Return All**, **Limit**, **Filters** and **Sort**. Pick a parent from a list: a product for licensees and product modules, a product module for license templates, a licensee for licenses and transactions. Tokens filter by type, transactions by **Shop Only**. Under **Sort**, **Sort By** and **Sort Direction** order the result; transactions are always newest first. **Custom Filters** takes other name and value pairs. NetLicensing applies only a few filters and ignores the others: `active` (not for license templates, transactions, tokens or payment methods), `tokenType` for tokens, and parent numbers such as `productNumber`. The node matches every other name itself, against the value NetLicensing sends, such as `49.90`; it then reads the list 100 entries at a time, so it costs more requests, and except on version 1 nodes it stops after 10,000 entries. A filter you add needs a value: if its expression returns nothing, the node stops instead of listing everything.
 - To pick a product, module, licensee or template, search the list or switch to **By Number** and enter it. On new nodes, the item an operation acts on (a product, module, template, licensee or license) takes a number, or can be searched under **From List**. A licensing model is picked from the list or **By Name**.
 - **Return All** keeps every result in memory and stops above 10,000. For longer lists, use **Limit** or filter by parent.
 - Workflows saved on node version 1 keep their dropdowns, which list the first 1,000 entries (use an expression for others), have sorting inside **Filters**, and have no 10,000 limit.
 - A payment method returns its number, whether it is active and its public properties (`paypal.subject`, `stripe.publishableKey`, `stripe.userId`). The others, among them the keys that give access to your payment provider, are left out.
+- **Validate** returns `validations` by product module and `ttl`. From version 2.2 it also returns `licensee` and `infos` (messages, such as warnings) when NetLicensing sends them. On the demo account it sent the licensee with **For Offline Use**, not for a plain dry run.
+- Nodes added before version 2.2 require a product **Version** and a bundle's **License Template Numbers**, offer the transaction fields that NetLicensing sets itself, and return some amounts, such as `subTotal` and `vatAmount`, as text.
+- A token is returned without its private key.
 - **Delete** returns `{"deleted": true}`. **Options > Force Cascade** also deletes everything that depends on the entity.
 - Dates are ISO 8601, such as `2026-10-30` or `2026-10-30T12:00:00Z`. A price above 0 needs a currency.
 - To remove all volume discounts of a product, add **Volume Discounts** to **Update Fields** and leave it empty.
@@ -143,13 +146,15 @@ Give each workflow the least powerful [API key role](https://netlicensing.io/wik
 
 | Role | For |
 |---|---|
-| `ROLE_APIKEY_LICENSEE` | validation, license transfer and shop links |
-| `ROLE_APIKEY_ANALYTICS` | also reading all entities but tokens, notifications and payment methods |
-| `ROLE_APIKEY_OPERATION` | also changing licensees and licenses |
-| `ROLE_APIKEY_MAINTENANCE` | also changing products, modules and templates |
+| `ROLE_APIKEY_LICENSEE` | validation, license transfer, promo codes, Shop and Action tokens, reading products and licenses, getting a licensee |
+| `ROLE_APIKEY_ANALYTICS` | also reading all entities but tokens, notifications and payment methods, reports, pricing tables and order confirmations |
+| `ROLE_APIKEY_OPERATION` | also changing licensees and licenses, obtaining bundles |
+| `ROLE_APIKEY_MAINTENANCE` | also changing products, modules, templates and bundles |
 | `ROLE_APIKEY_ADMIN` | everything; only when a workflow really needs it |
 
 The lists need a role that may list those entities. With a smaller role, use **By Number** and enter it.
+
+The number of an API Key token is the key itself. **Token > Create**, **Get** and **Get Many** return it, and n8n keeps it with the execution data.
 
 ## Errors
 
@@ -160,9 +165,9 @@ The node shows NetLicensing's own message. Turn on **On Error > Continue** to ha
 | 400 | invalid request, or the entity does not exist |
 | 401, 403 | wrong API key, or its role is too limited. A 403 without a message means the request was blocked, for example for a local webhook address |
 | 402 | your plan does not include the operation |
-| 429 | too many requests at once. Turn on **Retry On Fail**; it says nothing about the license |
+| 429 | too many requests in a short time. Wait as long as the message says; it says nothing about the license |
 
-Requests time out after 30 seconds. A 429 is retried twice, honouring `Retry-After` up to 30 seconds. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice. **Send Order Confirmation** counts as a write.
+Requests time out after 30 seconds. A 429 is retried only if `Retry-After` is 30 seconds or less. NetLicensing sends 300 seconds, so the node fails and says how long to wait. Reads are also retried after network errors and 502, 503 and 504; writes are not, because they might apply twice. **Send Order Confirmation** counts as a write.
 
 To make **License > Create** safe to repeat, set **Number** to an ID of your source, such as the payment ID: a second attempt fails instead of creating another license.
 

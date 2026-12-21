@@ -69,7 +69,13 @@ function upgrade(property: INodeProperties): INodeProperties {
 }
 
 /** Every version that has the version 2 form. */
-const SINCE_2 = [2, 2.1];
+const SINCE_2 = [2, 2.1, 2.2];
+
+/** Every version with the pickers and required fields that 2.1 introduced. */
+const SINCE_2_1 = [2.1, 2.2];
+
+/** The versions released before 2.2, which keep their parameters. */
+const BEFORE_2_2 = [1, 2, 2.1];
 
 const onVersion = (property: INodeProperties, versions: number[]): INodeProperties => ({
 	...property,
@@ -95,7 +101,7 @@ export const byType = (properties: INodeProperties[]): INodeProperties[] =>
 		const resource = property.displayOptions?.show?.resource?.[0] as string;
 		const rule = TYPE_FIELDS[resource];
 		if (!rule || property.name !== 'additionalFields') return [property];
-		const show = { '@version': [2.1], resource: [resource], operation: ['create'] };
+		const show = { '@version': SINCE_2_1, resource: [resource], operation: ['create'] };
 		const direct = Object.entries(rule.fields).flatMap(([type, fields]) =>
 			fields.map(
 				(field): INodeProperties => ({
@@ -110,7 +116,7 @@ export const byType = (properties: INodeProperties[]): INodeProperties[] =>
 		return [
 			...direct,
 			onVersion(property, [1, 2]),
-			onVersion({ ...property, options: rest }, [2.1]),
+			onVersion({ ...property, options: rest }, SINCE_2_1),
 		];
 	});
 
@@ -149,8 +155,79 @@ export const byTarget = (properties: INodeProperties[]): INodeProperties[] =>
 				{ displayName: 'By Number', name: 'id', type: 'string', placeholder: `e.g. ${example}` },
 			],
 		};
-		return [onVersion(property, [1, 2]), onVersion(picker, [2.1])];
+		return [onVersion(property, [1, 2]), onVersion(picker, SINCE_2_1)];
 	});
+
+type Change = (property: INodeProperties) => INodeProperties | INodeProperties[] | undefined;
+
+const byName = (a: INodeProperties, b: INodeProperties) =>
+	a.displayName.localeCompare(b.displayName);
+
+const choices = (property: INodeProperties, values: string[]): INodeProperties => ({
+	...property,
+	options: (property.options as INodePropertyOptions[]).filter((o) =>
+		values.includes(o.value as string),
+	),
+});
+
+/** Transaction fields as the OpenAPI description has them: the rest NetLicensing sets itself. */
+const documented = (property: INodeProperties): INodeProperties => {
+	if (property.name === 'status') return choices(property, ['CLOSED', 'PENDING']);
+	if (property.name === 'source') return choices(property, ['SHOP']);
+	return property;
+};
+const UNDOCUMENTED = ['dateClosed', 'dateCreated', 'paymentMethod'];
+
+/** Required until 2.2, though the API does not require them. */
+const OPTIONAL_SINCE_2_2: Record<string, string> = {
+	product: 'version',
+	bundle: 'licenseTemplateNumbers',
+};
+
+/**
+ * What version 2.2 changes, per property. Apply it last: it narrows the versions
+ * the earlier steps chose.
+ */
+export function bySpec(properties: INodeProperties[]): INodeProperties[] {
+	const moved: Record<string, INodeProperties> = {};
+	const change: Change = (property) => {
+		const resource = property.displayOptions?.show?.resource?.[0] as string;
+		if (resource === 'transaction') {
+			if (property.type !== 'collection') {
+				const next = documented(property);
+				return next === property ? property : next;
+			}
+			const fields = property.options as INodeProperties[];
+			return {
+				...property,
+				options: fields.filter((f) => !UNDOCUMENTED.includes(f.name)).map(documented),
+			};
+		}
+		if (!(resource in OPTIONAL_SINCE_2_2)) return property;
+		if (property.name === OPTIONAL_SINCE_2_2[resource] && property.required) {
+			const optional = { ...property };
+			delete optional.required;
+			delete optional.displayOptions;
+			moved[resource] = optional;
+			return undefined;
+		}
+		if (property.name !== 'additionalFields') return property;
+		const fields = property.options as INodeProperties[];
+		return { ...property, options: [...fields, moved[resource]].sort(byName) };
+	};
+	return properties.flatMap((property) => {
+		const versions = property.displayOptions?.show?.['@version'] as number[] | undefined;
+		if (versions && !versions.includes(2.2)) return [property];
+		const next = change(property);
+		if (next === property) return [property];
+		const before = onVersion(
+			property,
+			BEFORE_2_2.filter((version) => versions?.includes(version) ?? true),
+		);
+		if (next === undefined) return [before];
+		return [before, onVersion(next as INodeProperties, [2.2])];
+	});
+}
 
 /** The sort collection of version 2, for each resource whose filters had one. */
 export const sortProperties = (filters: INodeProperties[]): INodeProperties[] =>
@@ -316,7 +393,7 @@ const RETURNS: Array<[kind: string, resource: string, operations: string[], vers
 			.map((kind): [string, string, string[]] => [kind, kind, ENTITY_OPERATIONS]),
 		// Version 2 keeps the template fields it was released with.
 		['licenseTemplate', 'product', ['resolveDiscount'], [2]],
-		['discount', 'product', ['resolveDiscount'], [2.1]],
+		['discount', 'product', ['resolveDiscount'], SINCE_2_1],
 		['license', 'bundle', ['obtain']],
 	];
 

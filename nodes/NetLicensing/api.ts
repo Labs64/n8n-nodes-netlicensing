@@ -133,6 +133,8 @@ export interface OperationParams {
 	licenseeSecret?: string;
 	dryRun?: boolean;
 	forOfflineUse?: boolean;
+	/** Also return the licensee and the messages of a validation. */
+	validationDetails?: boolean;
 	moduleParameters?: Record<string, Record<string, string>>;
 }
 
@@ -140,27 +142,42 @@ type Entity = Record<string, unknown>;
 
 // The API sends every value as a string. These are converted; the rest stay as sent.
 const NUMERIC = new Set([
-	'amountFix',
-	'amountPercent',
 	'discount',
-	'discountAmount',
 	'grandTotal',
 	'maxCheckoutValidity',
 	'maxSessions',
-	'minCartTotal',
 	'price',
 	'quantity',
 	'quota',
 	'redThreshold',
-	'subTotal',
 	'timeVolume',
-	'totalExcludingVat',
-	'totalPrice',
 	'usedQuantity',
-	'vatAmount',
 	'vatPercent',
 	'yellowThreshold',
 ]);
+/** Money fields that are numbers from node version 2.2; earlier versions return text. */
+const MONEY = new Set([
+	'amountFix',
+	'amountPercent',
+	'discountAmount',
+	'minCartTotal',
+	'subTotal',
+	'totalExcludingVat',
+	'totalPrice',
+	'vatAmount',
+]);
+
+export function moneyAsNumbers(value: unknown, name = ''): unknown {
+	if (Array.isArray(value)) return value.map((entry) => moneyAsNumbers(entry, name));
+	if (value !== null && typeof value === 'object') {
+		return Object.fromEntries(
+			Object.entries(value).map(([key, entry]) => [key, moneyAsNumbers(entry, key)]),
+		);
+	}
+	if (typeof value !== 'string' || !value || !MONEY.has(name)) return value;
+	return Number.isFinite(Number(value)) ? Number(value) : value;
+}
+
 const RENAMED: Record<string, string> = { datecreated: 'dateCreated', dateclosed: 'dateClosed' };
 
 // Identifiers and free text stay as sent, even when they read like a boolean.
@@ -187,6 +204,8 @@ export function toEntity(item: Item): Entity {
 	const out: Entity = {};
 	for (const { name, value } of item.property ?? []) {
 		if (item.type === 'PaymentMethod' && !PUBLIC_PAYMENT.has(name)) continue;
+		// The signing key of an API key token stays out of the execution data.
+		if (item.type === 'Token' && name === 'privateKey') continue;
 		out[RENAMED[name] ?? name] = convert(name, value);
 	}
 	for (const list of item.list ?? []) {
@@ -290,8 +309,14 @@ function safeJson(text: string): unknown {
 	}
 }
 
-const itemsOf = (body: Body, type: string): Entity[] =>
-	(body.items?.item ?? []).filter((item) => item.type === type).map(toEntity);
+const rawItems = (body: Body, type: string): Item[] =>
+	(body.items?.item ?? []).filter((item) => item.type === type);
+
+const itemsOf = (body: Body, type: string): Entity[] => rawItems(body, type).map(toEntity);
+
+/** The values as the API sends them, before they are converted. */
+const matches = (item: Item, wanted: Array<[string, string]>) =>
+	wanted.every(([name, value]) => item.property?.some((p) => p.name === name && p.value === value));
 
 const encodeFilter = (filter: Record<string, string | number | boolean>): string =>
 	Object.entries(filter)
@@ -327,7 +352,7 @@ function requireParam(value: string | undefined, label: string): string {
 
 function validationParams(params: OperationParams): Record<string, string | string[]> {
 	const out = toParams({
-		// Custom properties are stored if this call creates the licensee.
+		// NetLicensing stores any other field as a property of the licensee.
 		...params.properties,
 		productNumber: params.productNumber || undefined,
 		licenseeName: params.licenseeName || undefined,
@@ -349,17 +374,25 @@ function validationParams(params: OperationParams): Record<string, string | stri
 export interface Page {
 	items: Entity[];
 	totalPages: number;
+	/** How many entries the page held before local matching. */
+	read: number;
 }
 
 async function readPage(
 	send: Send,
 	{ path, type }: Resource,
 	filter: Record<string, string | number | boolean>,
+	wanted: Array<[string, string]> = [],
 ): Promise<Page> {
 	const params: Record<string, string> =
 		Object.keys(filter).length > 0 ? { filter: encodeFilter(filter) } : {};
 	const body = await call(send, { method: 'GET', path, params });
-	return { items: itemsOf(body, type), totalPages: Number(body.items?.totalpages ?? 1) };
+	const found = rawItems(body, type);
+	return {
+		items: found.filter((item) => matches(item, wanted)).map(toEntity),
+		totalPages: Number(body.items?.totalpages ?? 1),
+		read: found.length,
+	};
 }
 
 function resourceFor(resource: string, operation: string): Resource {
@@ -371,6 +404,39 @@ function resourceFor(resource: string, operation: string): Resource {
 }
 
 const PAGE_SIZE = 100;
+
+const PAGING = ['page', 'items', 'sortorder', 'sortdirection'];
+
+/**
+ * The filters each list applies. NetLicensing ignores any other name and returns
+ * every entry, so those are matched here.
+ */
+const API_FILTERS: Record<string, string[]> = {
+	product: ['active', 'licenseeNumber', 'exportSettings', 'exportAssets'],
+	productModule: ['active', 'productNumber', 'licenseeNumber'],
+	licenseTemplate: ['productNumber', 'productModuleNumber', 'licenseeNumber'],
+	licensee: ['active', 'productNumber', 'productModuleNumber', 'licenseeNumber'],
+	license: [
+		'active',
+		'productNumber',
+		'productModuleNumber',
+		'licenseeNumber',
+		'licenseTemplateNumber',
+	],
+	transaction: [
+		'productNumber',
+		'productModuleNumber',
+		'licenseeNumber',
+		'licenseTemplateNumber',
+		'shopOnly',
+	],
+	token: ['tokenType'],
+	bundle: ['active', 'productNumber', 'licenseeNumber'],
+	notification: ['active'],
+};
+
+const isLocalFilter = (resource: string, name: string) =>
+	!PAGING.includes(name) && !(API_FILTERS[resource] ?? []).includes(name);
 
 /** Deleting these also takes a forceCascade flag; tokens, bundles and notifications do not. */
 export const CASCADING = ['product', 'productModule', 'licenseTemplate', 'licensee', 'license'];
@@ -419,11 +485,16 @@ export async function listPage(
 	filter: Record<string, string> = {},
 ): Promise<Page> {
 	const target = resourceFor(resource, operation);
-	// These utility lists are not paged.
-	if (['listCurrencies', 'listLicenseTypes', 'listLicensingModels'].includes(operation)) {
-		return { items: (await readPage(send, target, {})).items, totalPages: 1 };
-	}
-	return await readPage(send, target, { ...filter, page, items: PAGE_SIZE });
+	// The utility lists are not paged.
+	if (resource === 'utility') return { ...(await readPage(send, target, {})), totalPages: 1 };
+	const entries = Object.entries(filter);
+	const sent = entries.filter(([name]) => !isLocalFilter(resource, name));
+	return await readPage(
+		send,
+		target,
+		{ ...Object.fromEntries(sent), page, items: PAGE_SIZE },
+		entries.filter(([name]) => isLocalFilter(resource, name)),
+	);
 }
 
 export async function listItems(
@@ -436,15 +507,21 @@ export async function listItems(
 	capped = true,
 ): Promise<Entity[]> {
 	const all: Entity[] = [];
+	const local = Object.keys(filter).some((name) => isLocalFilter(resource, name));
 	for (let page = 0; all.length < limit; page++) {
-		const { items, totalPages } = await listPage(send, resource, operation, page, filter);
+		if (capped && local && page === MAX_PAGES) {
+			throw new Error(
+				'Stopped after reading 10,000 entries. Narrow the list with a filter for the parent, such as the product.',
+			);
+		}
+		const { items, totalPages, read } = await listPage(send, resource, operation, page, filter);
 		if (capped && limit === Infinity && totalPages > MAX_PAGES) {
 			throw new Error(
 				'Return All stops at 10,000 results, and there are more. Narrow the list with Filters, or set a Limit.',
 			);
 		}
 		all.push(...items);
-		if (items.length === 0 || page + 1 >= totalPages) break;
+		if (read === 0 || page + 1 >= totalPages) break;
 	}
 	return all.slice(0, limit);
 }
@@ -509,7 +586,15 @@ export async function executeOperation(
 			const validations = Object.fromEntries(
 				itemsOf(body, 'ProductModuleValidation').map((v) => [String(v.productModuleNumber), v]),
 			);
-			return { validations, ttl: body.ttl };
+			if (!params.validationDetails) return { validations, ttl: body.ttl };
+			const [licensee] = itemsOf(body, 'Licensee');
+			const infos = body.infos?.info ?? [];
+			return {
+				...(licensee ? { licensee } : {}),
+				validations,
+				ttl: body.ttl,
+				...(infos.length > 0 ? { infos } : {}),
+			};
 		}
 		case 'transfer':
 			await call(send, {
@@ -604,7 +689,7 @@ export function buildProperties(
 	const { customProperties, ...typed } = fields;
 	const custom = (customProperties as { property?: NameValue[] } | undefined)?.property ?? [];
 	const out: Record<string, unknown> = {};
-	// The API requires "active" when these entities are created.
+	// NetLicensing documents true as the default; it is sent so that a new entity does not depend on it.
 	const needsActive = [
 		'product',
 		'productModule',

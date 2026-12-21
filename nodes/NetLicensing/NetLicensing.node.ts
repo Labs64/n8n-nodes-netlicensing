@@ -20,6 +20,7 @@ import {
 	groupModuleParameters,
 	listItems,
 	listPage,
+	moneyAsNumbers,
 	NetLicensingError,
 	OPERATIONS,
 	redactSecret,
@@ -28,6 +29,7 @@ import {
 import { entityFields, REQUIRED_FIELDS, TYPE_FIELDS } from './fields';
 import { createSend } from './transport';
 import {
+	bySpec,
 	byTarget,
 	byType,
 	byVersion,
@@ -107,12 +109,10 @@ function requiredRole(resource: string, operation: string): string | undefined {
 	const read = ['get', 'list'].includes(operation);
 	switch (resource) {
 		case 'product':
-			if (operation === 'resolveDiscount') return undefined;
-			return read ? 'Licensee' : 'Maintenance';
+			return read || operation === 'resolveDiscount' ? 'Licensee' : 'Maintenance';
 		case 'productModule':
 		case 'licenseTemplate':
-			if (operation === 'renderPricingTable') return undefined;
-			return read ? 'Analytics' : 'Maintenance';
+			return read || operation === 'renderPricingTable' ? 'Analytics' : 'Maintenance';
 		case 'licensee':
 			if (operation === 'list') return 'Analytics';
 			return ['get', 'validate', 'transfer'].includes(operation) ? 'Licensee' : 'Operation';
@@ -124,11 +124,12 @@ function requiredRole(resource: string, operation: string): string | undefined {
 		case 'token':
 			return operation === 'create' ? 'Licensee' : 'Admin';
 		case 'transaction':
-			if (operation === 'sendOrderConfirmation') return undefined;
-			return read ? 'Analytics' : 'Admin';
+			return read || operation === 'sendOrderConfirmation' ? 'Analytics' : 'Admin';
+		case 'notification':
 		case 'paymentMethod':
 			return 'Admin';
 		case 'utility':
+		case 'report':
 			return 'Analytics';
 		default:
 			return undefined;
@@ -166,7 +167,16 @@ function describeOperation(resource: string, operation: string): string {
 	};
 	const text = special[`${resource}:${operation}`] ?? generic[operation];
 	const role = requiredRole(resource, operation);
-	return role ? `${text}. API key role: ${role} or higher.` : text;
+	if (resource !== 'token') return role ? `${text}. API key role: ${role} or higher.` : text;
+	const roles =
+		operation === 'create'
+			? 'Licensee or higher for Shop and Action tokens, Admin for the others'
+			: `${role} or higher`;
+	const key =
+		operation === 'delete'
+			? ''
+			: ' The number of an API Key token is the key, and the execution data keeps it.';
+	return `${text}. API key role: ${roles}.${key}`;
 }
 
 const resourceOptions: INodePropertyOptions[] = Object.keys(OPERATIONS)
@@ -429,8 +439,8 @@ export class NetLicensing implements INodeType {
 			dark: 'file:netlicensing.dark.svg',
 		},
 		group: ['transform'],
-		version: [1, 2, 2.1],
-		defaultVersion: 2.1,
+		version: [1, 2, 2.1, 2.2],
+		defaultVersion: 2.2,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description: 'Manage NetLicensing products, licensees, licenses and validation',
 		documentationUrl: 'https://netlicensing.io/wiki/n8n',
@@ -439,7 +449,7 @@ export class NetLicensing implements INodeType {
 		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'netLicensingApi', required: true }],
 		usableAsTool: true,
-		properties: byTarget(
+		properties: bySpec(byTarget(
 			byType(
 				byVersion([
 					{
@@ -625,7 +635,7 @@ export class NetLicensing implements INodeType {
 								typeOptions: { multipleValues: true },
 								placeholder: 'Add Property',
 								default: {},
-								description: 'Stored on the licensee if this call creates it',
+								description: 'Stored as properties of the licensee',
 								options: [
 									{
 										displayName: 'Property',
@@ -639,14 +649,16 @@ export class NetLicensing implements INodeType {
 								name: 'dryRun',
 								type: 'boolean',
 								default: false,
-								description: 'Whether to validate without saving any changes',
+								description:
+									'Whether to check without starting trials or using sessions or quota. An unknown licensee is still created if Product allows it.',
 							},
 							{
 								displayName: 'For Offline Use',
 								name: 'forOfflineUse',
 								type: 'boolean',
 								default: false,
-								description: 'Whether to prepare the response for offline validation',
+								description:
+									'Whether to prepare the response for offline validation. NetLicensing signs only XML, so this output has no signature to verify.',
 							},
 							{
 								displayName: 'Licensee Name',
@@ -660,6 +672,8 @@ export class NetLicensing implements INodeType {
 								type: 'string',
 								typeOptions: { password: true },
 								default: '',
+								description:
+									'Deprecated by NetLicensing, which stores it as a property of the licensee',
 							},
 							{
 								displayName: 'Product Name or ID',
@@ -733,7 +747,7 @@ export class NetLicensing implements INodeType {
 					},
 				]),
 			),
-		),
+		)),
 	};
 
 	methods = {
@@ -764,6 +778,7 @@ export class NetLicensing implements INodeType {
 		const operation = this.getNodeParameter('operation', 0) as string;
 		const returnData: INodeExecutionData[] = [];
 		const version2 = this.getNode().typeVersion >= 2;
+		const latest = this.getNode().typeVersion >= 2.2;
 
 		for (let i = 0; i < items.length; i++) {
 			try {
@@ -781,6 +796,7 @@ export class NetLicensing implements INodeType {
 					: undefined;
 				const push = (entry: unknown) => {
 					let json = entry as Record<string, unknown>;
+					if (latest) json = moneyAsNumbers(json) as Record<string, unknown>;
 					if (resource === 'notification') json = redactSecret(json);
 					if (fields) json = pick(json, fields);
 					returnData.push({
@@ -846,6 +862,7 @@ export class NetLicensing implements INodeType {
 					licenseeNumber: str('licenseeNumber'),
 					forceCascade: options('deleteOptions').forceCascade as boolean | undefined,
 					properties,
+					validationDetails: latest,
 					productNumber: unwrap(validate.productNumber) as string | undefined,
 					licenseeName: validate.licenseeName as string | undefined,
 					licenseeSecret: validate.licenseeSecret as string | undefined,
