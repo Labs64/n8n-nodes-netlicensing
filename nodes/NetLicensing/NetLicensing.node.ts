@@ -895,9 +895,15 @@ export class NetLicensing implements INodeType {
 					});
 					continue;
 				}
+				// A request that failed before an answer already carries its description and cause.
+				if (error instanceof NodeApiError) {
+					error.context = { ...error.context, itemIndex: i };
+					throw new NodeApiError(this.getNode(), error as unknown as JsonObject);
+				}
 				throw new NodeApiError(this.getNode(), { message } as JsonObject, {
 					message,
-					httpCode: known ? String(known.status) : undefined,
+					// A status of 0 is an error found before anything was sent.
+					httpCode: known?.status ? String(known.status) : undefined,
 					itemIndex: i,
 				});
 			}

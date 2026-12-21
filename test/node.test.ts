@@ -2,12 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { NetLicensing } from '../nodes/NetLicensing/NetLicensing.node';
 import { NetLicensingTrigger } from '../nodes/NetLicensingTrigger/NetLicensingTrigger.node';
 
-async function run(params: Record<string, unknown>, status = 200, continueOnFail = false) {
+async function run(
+	params: Record<string, unknown>,
+	status = 200,
+	continueOnFail = false,
+	failWith?: object,
+) {
 	const request = vi.fn<(credential: string, options: Record<string, unknown>) => Promise<object>>(
-		async () => ({
-			statusCode: status,
-			body: { infos: { info: status < 400 ? [] : [{ type: 'ERROR', value: 'Nope' }] } },
-		}),
+		async () => {
+			if (failWith) throw failWith;
+			return {
+				statusCode: status,
+				body: { infos: { info: status < 400 ? [] : [{ type: 'ERROR', value: 'Nope' }] } },
+			};
+		},
 	);
 	const [output] = await new NetLicensing().execute.call({
 		getInputData: () => [{ json: {} }],
@@ -20,6 +28,35 @@ async function run(params: Record<string, unknown>, status = 200, continueOnFail
 	} as never);
 	return { output: output.map((item) => item.json), request };
 }
+
+describe('errors of the node', () => {
+	it('keeps the description of a request that failed before an answer', async () => {
+		const failure = { message: 'The connection timed out', description: 'Check the Base URL of the credential' };
+		await expect(
+			run({ resource: 'product', operation: 'create', name: 'P', version: '1' }, 200, false, failure),
+		).rejects.toMatchObject({
+			message: 'The connection timed out',
+			description: 'Check the Base URL of the credential',
+		});
+	});
+
+	it('shows no HTTP code for an error that was found before anything was sent', async () => {
+		const error = await run({
+			resource: 'license',
+			operation: 'list',
+			filters: { customFilters: { filter: [{ name: 'active', value: '' }] } },
+		}).catch((caught: Error & { httpCode?: string | null }) => caught);
+		expect(error.message).toContain('has no value');
+		// n8n holds "no code" as null.
+		expect([null, undefined]).toContain(error.httpCode);
+	});
+
+	it('shows the HTTP code of an answer', async () => {
+		await expect(run({ resource: 'product', operation: 'get', number: 'P' }, 403)).rejects.toMatchObject({
+			httpCode: '403',
+		});
+	});
+});
 
 describe('NetLicensing node', () => {
 	it('posts required, additional and custom fields as a form', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import payloads from './fixtures/notification-payloads.json';
 
 const created: Array<{ endpoint: string }> = [];
@@ -12,20 +12,37 @@ const hooks = trigger.webhookMethods.default;
 /** What the fake server holds; a test edits or removes it. */
 let stored: Record<string, string> | undefined;
 let returnNumber = true;
+/** A status that every request answers with, with a message that does not say "missing". */
+let failWith: number | undefined;
 
 function hookContext(staticData: Record<string, unknown>, events = ['LICENSE_CREATED']) {
 	const reply = (statusCode: number, values?: Record<string, string>) => ({
 		statusCode,
-		body: values && {
-			items: {
-				item: [
-					{
-						type: 'Notification',
-						property: Object.entries(values).map(([name, value]) => ({ name, value })),
+		body: values
+			? {
+					items: {
+						item: [
+							{
+								type: 'Notification',
+								property: Object.entries(values).map(([name, value]) => ({ name, value })),
+							},
+						],
 					},
-				],
-			},
-		},
+				}
+			: statusCode === 400
+				? // What the API answers for a notification that does not exist.
+					{
+						infos: {
+							info: [
+								{
+									id: 'NotFoundException',
+									type: 'ERROR',
+									value: 'Requested notification does not exist.',
+								},
+							],
+						},
+					}
+				: undefined,
 	});
 	return {
 		getCredentials: async () => ({ baseUrl: 'https://api.example', apiKey: 'test' }),
@@ -34,6 +51,12 @@ function hookContext(staticData: Record<string, unknown>, events = ['LICENSE_CRE
 				_credential: string,
 				options: { method: string; url: string; body?: string },
 			) => {
+				if (failWith) {
+					return {
+						statusCode: failWith,
+						body: { infos: { info: [{ type: 'ERROR', value: 'Something else' }] } },
+					};
+				}
 				if (options.method === 'DELETE') {
 					deleted.push(options.url.split('/').pop()!);
 					return reply(204);
@@ -100,16 +123,15 @@ describe('NetLicensing Trigger secret', () => {
 });
 
 describe('NetLicensing Trigger events', () => {
-	const deliver = async (body: object) => {
-		const response = await trigger.webhook.call({
+	const receiveEvent = async (body: object) =>
+		await trigger.webhook.call({
 			getBodyData: () => body,
 			getHeaderData: () => ({}),
 			getQueryData: () => ({ secret: 's' }),
 			getNodeParameter: () => ['LICENSE_CREATED'],
 			getWorkflowStaticData: () => ({ secret: 's' }),
 		} as never);
-		return response.workflowData![0];
-	};
+	const deliver = async (body: object) => (await receiveEvent(body)).workflowData![0];
 	const standard = (name: string) => ({ origin: 'Notification', entities: { Event: [{ name }] } });
 
 	it('asks for the standard payload', async () => {
@@ -117,14 +139,40 @@ describe('NetLicensing Trigger events', () => {
 		expect(created.at(-1)).toMatchObject({ payload: '{$}' });
 	});
 
+	it('starts no execution for an event that was not chosen', async () => {
+		// Without workflowData n8n answers the sender and runs nothing.
+		expect(await receiveEvent(standard('LICENSEE_CREATED'))).toEqual({});
+	});
+
 	it('filters by the event of the standard payload', async () => {
-		expect(await deliver(standard('LICENSEE_CREATED'))).toEqual([]);
 		const [passed] = await deliver(standard('LICENSE_CREATED'));
 		expect(passed.json.event).toBe('LICENSE_CREATED');
 	});
 
 	it('passes a custom payload whose event field is not a name', async () => {
 		expect(await deliver({ event: { any: 'thing' } })).toHaveLength(1);
+	});
+});
+
+describe('NetLicensing Trigger when the API fails for another reason', () => {
+	afterEach(() => {
+		failWith = undefined;
+	});
+
+	it.each([400, 401, 500])('keeps what it knows when HTTP %i is not a missing notification', async (status) => {
+		failWith = status;
+		const data: Record<string, unknown> = { notificationNumber: 'N1', secret: 's' };
+		await expect(hooks.delete.call(hookContext(data))).rejects.toThrow('Something else');
+		expect(data).toEqual({ notificationNumber: 'N1', secret: 's' });
+		await expect(hooks.checkExists.call(hookContext(data))).rejects.toThrow('Something else');
+	});
+
+	it('still takes a missing notification for gone', async () => {
+		stored = undefined;
+		const data: Record<string, unknown> = { notificationNumber: 'N1', secret: 's' };
+		expect(await hooks.checkExists.call(hookContext(data))).toBe(false);
+		await hooks.delete.call(hookContext(data));
+		expect(data).toEqual({});
 	});
 });
 
