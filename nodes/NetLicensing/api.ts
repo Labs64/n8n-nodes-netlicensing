@@ -665,7 +665,15 @@ export async function executeOperation(
 					response.status,
 				);
 			}
-			return { html: String(response.body) };
+			const html = String(response.body);
+			// The wiki names the container of the table; a sign-in page of a gateway has none.
+			if (!html.includes('nlic-pricing-table')) {
+				throw new NetLicensingError(
+					`The answer (HTTP ${response.status}) is not a pricing table of NetLicensing. ${CHECK_BASE_URL}`,
+					response.status,
+				);
+			}
+			return { html };
 		}
 		default:
 			throw new Error(`Operation "${operation}" is not implemented`);

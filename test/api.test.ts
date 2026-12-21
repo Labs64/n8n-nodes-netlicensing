@@ -421,6 +421,22 @@ describe('one-time requests', () => {
 	});
 });
 
+describe('pricing table answer', () => {
+	const render = (body: string, status = 200) =>
+		executeOperation(server(body, status), 'productModule', 'renderPricingTable', { number: 'M1' });
+
+	it('returns the HTML of the table, whose container the wiki names nlic-pricing-table', async () => {
+		const html = '<div class="nlic-pricing-table"><div class="nlic-column"></div></div>';
+		expect(await render(html)).toEqual({ html });
+	});
+
+	it('refuses a page that is not the table, such as a sign-in page of a gateway', async () => {
+		await expect(render('<html><body>Sign in</body></html>')).rejects.toThrow(
+			'The answer (HTTP 200) is not a pricing table of NetLicensing. Check the Base URL of the credential',
+		);
+	});
+});
+
 describe('pricing table errors', () => {
 	it.each([
 		[401, 'Check the API key'],
