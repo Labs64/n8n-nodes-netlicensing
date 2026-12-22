@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A malicious release is usually found within days. Security updates do not wait
+    cooldown:
+      default-days: 7
     ignore:
       # The n8n tooling does not support these major versions yet.
       - dependency-name: typescript
@@ -14,3 +17,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A malicious release is usually found within days. Security updates do not wait
+    cooldown:
+      default-days: 7

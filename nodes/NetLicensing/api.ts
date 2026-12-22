@@ -416,8 +416,11 @@ const PAGE_SIZE = 100;
 const PAGING = ['page', 'items', 'sortorder', 'sortdirection'];
 
 /**
- * The filters each list applies. NetLicensing ignores any other name and returns
- * every entry, so those are matched here.
+ * The filters each list applies, as seen on the live API on 2026-12-22. The API
+ * description documents only licenseeNumber, exportSettings and exportAssets for
+ * products, licenseeNumber and shopOnly for transactions, and tokenType.
+ * NetLicensing ignores any other name and returns every entry, so those are
+ * matched here.
  */
 const API_FILTERS: Record<string, string[]> = {
 	product: ['active', 'licenseeNumber', 'exportSettings', 'exportAssets'],

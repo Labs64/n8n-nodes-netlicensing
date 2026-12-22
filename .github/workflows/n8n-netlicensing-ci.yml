@@ -10,6 +10,7 @@ on:
   schedule:
     - cron: '17 4 * * 1' # the demo also catches changes on the service
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Cancel an earlier build of the same branch. Only here: cancelling the whole
     # run would stop a demo before it cleans up.
     concurrency:
@@ -28,26 +30,22 @@ jobs:
         node-version: [22, 24, 26]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Lint and typecheck
         if: matrix.node-version == 24
         run: npm run lint:typecheck
-
-      - name: Check outdated dependencies
-        if: matrix.node-version == 24
-        run: npm outdated || true
 
       - name: Run tests
         if: matrix.node-version != 24
@@ -79,6 +77,7 @@ jobs:
     needs: build
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Fail unless every build passed
         env:
@@ -91,24 +90,25 @@ jobs:
     # not for pull requests from forks: they would write to the shared account with unreviewed code
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # the demo account is shared: one demo run at a time, and none is cancelled
     concurrency:
       group: netlicensing-n8n-demo
       cancel-in-progress: false
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Creates and deletes entities on the public demo account; fails if a cleanup fails
       - name: Run the demo

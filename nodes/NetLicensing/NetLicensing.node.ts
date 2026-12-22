@@ -315,7 +315,8 @@ const sortFields: INodeProperties[] = [
 		name: 'sortorder',
 		type: 'string',
 		default: 'number',
-		description: 'Property to sort by',
+		description:
+			'Property to sort by, such as number. NetLicensing rejects a property it cannot sort by.',
 	},
 	{
 		displayName: 'Sort Direction',

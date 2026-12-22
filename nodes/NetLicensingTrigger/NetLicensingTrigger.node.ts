@@ -43,11 +43,11 @@ async function ifExists<T>(node: INode, request: Promise<T>): Promise<T | undefi
 const remove = async (node: INode, send: Send, number: string) =>
 	await ifExists(node, executeOperation(send, 'notification', 'delete', { number }));
 
-/** The standard payload's event, or a plain event field of a custom one. */
+/** Where the standard payload names the event. */
 function eventName(body: Record<string, unknown>): string | undefined {
 	const entities = body.entities as { Event?: Array<{ name?: unknown }> } | undefined;
-	const found = [entities?.Event?.[0]?.name, body.event, body.eventType, body.type];
-	return found.find((value): value is string => typeof value === 'string' && value !== '');
+	const name = entities?.Event?.[0]?.name;
+	return typeof name === 'string' ? name : undefined;
 }
 
 /**
@@ -176,7 +176,7 @@ export class NetLicensingTrigger implements INodeType {
 		const headers = this.getHeaderData();
 		const wanted = this.getNodeParameter('events', []) as string[];
 		const eventValue = eventName(body);
-		if (eventValue && wanted.length > 0 && !wanted.includes(eventValue)) {
+		if (!eventValue || (wanted.length > 0 && !wanted.includes(eventValue))) {
 			// Without workflowData n8n answers the sender and starts no execution.
 			return {};
 		}
@@ -185,7 +185,7 @@ export class NetLicensingTrigger implements INodeType {
 				[
 					{
 						json: {
-							event: eventValue ?? null,
+							event: eventValue,
 							body,
 							headers,
 							query: query as IDataObject,

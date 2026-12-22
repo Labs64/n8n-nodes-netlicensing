@@ -3,7 +3,7 @@
  * the parameters and output of a released version must not change.
  */
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
-import { TYPE_FIELDS } from './fields';
+import { active, number, TYPE_FIELDS } from './fields';
 
 /** Names of the list searches behind the resource locators, per list loader. */
 export const SEARCH_METHODS: Record<string, string> = {
@@ -172,7 +172,7 @@ const choices = (property: INodeProperties, values: string[]): INodeProperties =
 
 /** Transaction fields as the OpenAPI description has them: the rest NetLicensing sets itself. */
 const documented = (property: INodeProperties): INodeProperties => {
-	if (property.name === 'status') return choices(property, ['CLOSED', 'PENDING']);
+	if (property.name === 'status') return choices(property, ['CANCELLED', 'CLOSED', 'PENDING']);
 	if (property.name === 'source') return choices(property, ['SHOP']);
 	return property;
 };
@@ -182,6 +182,14 @@ const UNDOCUMENTED = ['dateClosed', 'dateCreated', 'paymentMethod'];
 const OPTIONAL_SINCE_2_2: Record<string, string> = {
 	product: 'version',
 	bundle: 'licenseTemplateNumbers',
+};
+
+/** Fields the API has for every entity, which these forms lacked. */
+const ADDED_IN_2_2: Record<string, Record<string, INodeProperties[]>> = {
+	token: { additionalFields: [active, number] },
+	notification: {
+		updateFields: [{ ...number, description: 'A new number for this notification' }],
+	},
 };
 
 /**
@@ -202,6 +210,11 @@ export function bySpec(properties: INodeProperties[]): INodeProperties[] {
 				...property,
 				options: fields.filter((f) => !UNDOCUMENTED.includes(f.name)).map(documented),
 			};
+		}
+		const added = ADDED_IN_2_2[resource]?.[property.name];
+		if (added) {
+			const fields = property.options as INodeProperties[];
+			return { ...property, options: [...fields, ...added].sort(byName) };
 		}
 		if (!(resource in OPTIONAL_SINCE_2_2)) return property;
 		if (property.name === OPTIONAL_SINCE_2_2[resource] && property.required) {

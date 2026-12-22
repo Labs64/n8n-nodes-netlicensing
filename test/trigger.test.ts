@@ -78,7 +78,7 @@ function hookContext(staticData: Record<string, unknown>, events = ['LICENSE_CRE
 async function receive(secret: unknown, staticData: Record<string, unknown>) {
 	const status = vi.fn(() => ({ send: vi.fn() }));
 	const response = await trigger.webhook.call({
-		getBodyData: () => ({ event: 'LICENSE_CREATED' }),
+		getBodyData: () => ({ entities: { Event: [{ name: 'LICENSE_CREATED' }] } }),
 		getHeaderData: () => ({}),
 		getQueryData: () => (secret === undefined ? {} : { secret, other: '1' }),
 		getNodeParameter: () => ['LICENSE_CREATED'],
@@ -149,9 +149,12 @@ describe('NetLicensing Trigger events', () => {
 		expect(passed.json.event).toBe('LICENSE_CREATED');
 	});
 
-	it('passes a custom payload whose event field is not a name', async () => {
-		expect(await deliver({ event: { any: 'thing' } })).toHaveLength(1);
-	});
+	it.each([{}, { event: 'LICENSE_CREATED' }, { type: 'LICENSE_CREATED' }, { entities: { Event: [{}] } }])(
+		'starts no execution for %j, which does not name an event where NetLicensing does',
+		async (body) => {
+			expect(await receiveEvent(body)).toEqual({});
+		},
+	);
 });
 
 describe('NetLicensing Trigger when the API fails for another reason', () => {

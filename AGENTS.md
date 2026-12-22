@@ -101,7 +101,7 @@ Before a release, and whenever asked to review the node:
 - No runtime dependencies and no bundling. HTTP goes through n8n's
   `httpRequestWithAuthentication`. n8n's scanner rejects `setTimeout`,
   `process`, `globalThis` and most imports, which rules out HTTP libraries.
-- Saved nodes keep their node version (1, 2 or 2.1): the parameters and output
+- Saved nodes keep their node version (1, 2 or 2.1, and 2.2 once released): the parameters and output
   of a released version must not change. Version differences live in
   `versions.ts`.
 - No JSON input parameters. Add typed fields in `fields.ts`; anything else
