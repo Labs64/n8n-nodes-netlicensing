@@ -79,8 +79,8 @@ Check these by hand in a running n8n:
 - that NetLicensing events reach the trigger. The demo only shows that the
   webhook is registered with its secret
 - the format of the webhook payload; the trigger passes the body through. It
-  reads the event name from `entities.Event[0].name` of the standard payload, or
-  from an `event`, `eventType` or `type` field, and filters only if it finds one
+  reads the event name from `entities.Event[0].name` of the standard payload and
+  starts no execution without one
 
 ## Release
 

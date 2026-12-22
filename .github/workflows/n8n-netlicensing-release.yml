@@ -20,14 +20,19 @@ on:
 permissions:
   contents: read
 
+# Two releases at once would race for the version
+concurrency:
+  group: n8n-node-release
+
 jobs:
   test:
+    if: github.ref == 'refs/heads/master'
     uses: ./.github/workflows/n8n-netlicensing-ci.yml
 
   release:
     needs: test
-    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: npm-publish
     permissions:
       contents: write
@@ -41,6 +46,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Only the push step gets the token, not the dependencies that run during the build
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -51,32 +58,24 @@ jobs:
 
       - name: Validate version input
         run: |
-          if echo "$VERSION_INPUT" | grep -Pq '^(patch|minor|major)$'; then
-            echo "Bump type: $VERSION_INPUT"
-          elif echo "$VERSION_INPUT" | grep -Pq '^\d+\.\d+\.\d+(-[\w.]+)?(\+[\w.]+)?$'; then
-            echo "Explicit version: $VERSION_INPUT"
-          else
-            echo "'$VERSION_INPUT' is neither a bump type (patch/minor/major) nor valid semver"
-            exit 1
-          fi
-
-      - name: Check version not already tagged
-        run: |
-          if echo "$VERSION_INPUT" | grep -Pq '^\d+'; then
-            if git ls-remote --tags origin | grep -q "refs/tags/${VERSION_INPUT}$"; then
-              echo "Tag ${VERSION_INPUT} already exists"
-              exit 1
-            fi
-          fi
+          [[ "$VERSION_INPUT" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] ||
+            { echo "'$VERSION_INPUT' is neither patch, minor or major nor a version such as 0.2.0"; exit 1; }
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Set the version
         id: bump
         run: |
           npm version "$VERSION_INPUT" --no-git-tag-version --allow-same-version
           echo "new_version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the version has no tag yet
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+        run: |
+          tag=$(git ls-remote --tags origin "refs/tags/$NEW_VERSION")
+          [ -z "$tag" ] || { echo "Tag $NEW_VERSION already exists"; exit 1; }
 
       - name: Build distribution
         run: npm run build
@@ -109,15 +108,17 @@ jobs:
         env:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
         run: |
-          case "${NEW_VERSION%%+*}" in
+          case "$NEW_VERSION" in
             *-*) npm publish --provenance --access public --tag next ;;
             *) npm publish --provenance --access public ;;
           esac
 
       - name: Tag and push
         env:
+          GH_TOKEN: ${{ github.token }}
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
         run: |
+          gh auth setup-git
           git tag "$NEW_VERSION"
           git push --atomic origin HEAD "$NEW_VERSION"
 
@@ -128,7 +129,7 @@ jobs:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          case "${NEW_VERSION%%+*}" in *-*) prerelease=--prerelease ;; *) prerelease= ;; esac
+          case "$NEW_VERSION" in *-*) prerelease=--prerelease ;; *) prerelease= ;; esac
           if [ -n "$RELEASE_NOTES" ]; then
             gh release create "$NEW_VERSION" --verify-tag --title "$NEW_VERSION" $prerelease --notes "$RELEASE_NOTES"
           else

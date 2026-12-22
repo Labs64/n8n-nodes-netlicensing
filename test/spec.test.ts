@@ -103,7 +103,7 @@ describe('transaction fields', () => {
 			operation === 'create'
 				? property(2.2, 'transaction', operation, 'source')
 				: (fields.options as INodeProperties[]).find((o) => o.name === 'source')!;
-		expect(valuesOf(status)).toEqual(['CLOSED', 'PENDING']);
+		expect(valuesOf(status)).toEqual(['CANCELLED', 'CLOSED', 'PENDING']);
 		expect(status.default).toBe('PENDING');
 		expect(valuesOf(source)).toEqual(['SHOP']);
 	});
@@ -116,6 +116,22 @@ describe('transaction fields', () => {
 		expect(fieldsOf(property(version, 'transaction', 'update', 'updateFields'))).toEqual(
 			expect.arrayContaining(['dateCreated', 'dateClosed', 'paymentMethod']),
 		);
+	});
+});
+
+describe.each([
+	['token', 'create', 'additionalFields', ['active', 'number']],
+	['notification', 'update', 'updateFields', ['number']],
+])('%s %s', (resource, operation, collection, added) => {
+	it('offers the fields every entity has from version 2.2', () => {
+		expect(fieldsOf(property(2.2, resource, operation, collection))).toEqual(
+			expect.arrayContaining(added),
+		);
+	});
+
+	it.each(RELEASED)('stays as released on version %s', (version) => {
+		const names = fieldsOf(property(version, resource, operation, collection));
+		expect(names.filter((name) => added.includes(name))).toEqual([]);
 	});
 });
 
