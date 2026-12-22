@@ -3,8 +3,8 @@ import ci from '../.github/workflows/n8n-netlicensing-ci.yml?raw';
 import workflow from '../.github/workflows/n8n-netlicensing-release.yml?raw';
 
 describe('release workflow', () => {
-	it('checks that master did not move before publishing', () => {
-		const check = workflow.indexOf('git merge-base --is-ancestor origin/master HEAD');
+	it('checks that main did not move before publishing', () => {
+		const check = workflow.indexOf('git merge-base --is-ancestor origin/main HEAD');
 		expect(check).toBeGreaterThan(-1);
 		expect(check).toBeLessThan(workflow.indexOf('npm publish'));
 	});

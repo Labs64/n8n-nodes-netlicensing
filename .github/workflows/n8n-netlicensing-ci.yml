@@ -2,11 +2,11 @@ name: n8n Node - CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths-ignore:
       - '**.md' # Skip CI when only docs change
   pull_request:
-    branches: [master]
+    branches: [main]
   schedule:
     - cron: '17 4 * * 1' # the demo also catches changes on the service
   workflow_call:

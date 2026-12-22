@@ -84,13 +84,13 @@ Check these by hand in a running n8n:
 
 ## Release
 
-Start the **n8n Node - Release** workflow on `master` with a version
+Start the **n8n Node - Release** workflow on `main` with a version
 (`0.1.0`) or `patch`, `minor` or `major`. It runs CI, publishes to npm with
 provenance, then commits the version, tags it and creates the GitHub release.
 Edit the release notes into **New**, **Fixed** and **Behaviour change**.
 
 A version with a hyphen, such as `0.3.0-beta.1`, is published under the npm tag
-`next`. The run stops before publishing if `master` moved since it started:
+`next`. The run stops before publishing if `main` moved since it started:
 start it again. If the push fails after npm has published, commit the version to
 `package.json` and `package-lock.json`, tag it and create the GitHub release by
 hand; npm does not accept the same version twice.
