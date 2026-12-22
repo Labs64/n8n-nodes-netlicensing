@@ -1,7 +1,7 @@
 name: n8n Node - Release
 
 # Publishes the version to npm (trusted publishing, no token) with provenance, then commits the version bump,
-# creates the tag and the GitHub release. Start it by hand on master. After the
+# creates the tag and the GitHub release. Start it by hand on main. After the
 # run, edit the generated release notes into "New", "Fixed" and "Behaviour
 # change", or pass the notes in `release_notes`.
 
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   test:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/n8n-netlicensing-ci.yml
 
   release:
@@ -96,11 +96,11 @@ jobs:
           git diff --cached --quiet || git commit -m "Release $NEW_VERSION"
 
       # A rejected push after publishing would leave an npm version without commit or tag
-      - name: Check that master did not move
+      - name: Check that main did not move
         run: |
-          git fetch origin master
-          git merge-base --is-ancestor origin/master HEAD ||
-            { echo "master moved since this run started: start the release again"; exit 1; }
+          git fetch origin main
+          git merge-base --is-ancestor origin/main HEAD ||
+            { echo "main moved since this run started: start the release again"; exit 1; }
 
       # Push only after publishing: a failed publish leaves no commit or tag behind.
       # npm refuses to publish a prerelease as "latest".
